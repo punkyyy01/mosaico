@@ -1,5 +1,20 @@
 # Cambios
 
+## 0.3.0-alpha.6
+
+- Corregido: abrir un segundo menú (tres puntos o clic derecho) fallaba con «plugin:resources|close not allowed by ACL».
+
+## 0.3.0-alpha.5
+
+- Ctrl+Tab y Ctrl+Shift+Tab recorren las pestañas del panel activo; si solo tiene una, siguen pasando entre pestañas principales.
+
+## 0.3.0-alpha.4
+
+- Cada panel con conversación muestra un botón «+» para abrir otra pestaña en él (antes solo aparecía con dos o más).
+- Soltar una conversación en la cabecera de un panel la añade a sus pestañas; los bordes del contenido siguen dividiendo.
+- La barra lateral separa las conversaciones de un mosaico por panel y permite pasar una de un panel a otro.
+- El formato de datos no cambia respecto a 0.3.0-alpha.3.
+
 ## 0.3.0-alpha.3 — 2026-12-29 (sin publicar)
 
 Las conversaciones dejan de estar atadas a un panel: cada espacio tiene pestañas principales que

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.3/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.6/mosaico.exe");
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e-"));
 const data = join(root, "data");
 const downloads = join(root, "descargas");
@@ -144,6 +144,7 @@ try {
   const windows = nativeWindows();
   check("la página queda por encima de la interfaz", windows[0]?.cls === "Static" && windows[0]?.visible, windows.map((w) => w.cls).join(" > "));
 
+  check("cerrar el menú anterior está permitido (abrir un segundo menú)", await s(`window.__TAURI_INTERNALS__.invoke('plugin:resources|close',{rid:999999}).then(()=>true,(e)=>!String(e).includes('ACL'))`));
   check("la página externa no tiene IPC de Tauri", await web.evaluate(`typeof window.__TAURI_INTERNALS__==='undefined' && typeof window.__TAURI__==='undefined'`));
   check("la interfaz no puede invocar comandos fuera de la lista",
     await s(`window.__TAURI_INTERNALS__.invoke('plugin:window|close',{label:'main'}).then(()=>false,()=>true)`));

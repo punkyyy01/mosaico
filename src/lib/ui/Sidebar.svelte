@@ -25,7 +25,10 @@
   );
 
   const current = (t: MainTab) => workspace.activeTab === t.id;
-  const children = (t: MainTab) => (compact || t.collapsed || !model.isMosaic(t) ? [] : model.conversationsOf(t.root));
+  // Las conversaciones de un mosaico, agrupadas por el panel en el que están.
+  const groups = (t: MainTab) => (compact || t.collapsed || !model.isMosaic(t) ? [] : model.panesOf(t.root).filter((p) => p.tabs.length));
+  // La separación solo aporta algo si algún panel reúne varias pestañas.
+  const grouped = (t: MainTab) => model.panesOf(t.root).some((p) => p.tabs.length > 1);
   const dragging = $derived(!!drag.source);
   const shortcut = (id: string) => app.settings.shortcuts[id]?.replace("Comma", ",");
 </script>
@@ -98,8 +101,12 @@
             {#if !compact}<h3>{section.title}</h3>{/if}
             {#each section.tabs as t (t.id)}
               <TabItem main={t.id} {variant} current={current(t)} />
-              {#each children(t) as id (id)}
-                <TabItem conversation={id} variant="child" current={current(t) && active === id} />
+              {#each groups(t) as pane, i (pane.id)}
+                <div class="group" class:apart={i > 0 && grouped(t)}>
+                  {#each pane.tabs as id (id)}
+                    <TabItem conversation={id} variant="child" current={current(t) && active === id} />
+                  {/each}
+                </div>
               {/each}
             {/each}
           </div>
@@ -161,6 +168,9 @@
   .compact .scroll::-webkit-scrollbar { width: 0; }
   .list { display: flex; flex-direction: column; min-height: 100%; padding-bottom: var(--space-6); }
   .compact .list { align-items: center; }
+  .group { display: flex; flex-direction: column; gap: 1px; }
+  .group.apart { position: relative; padding-top: var(--space-1); }
+  .group.apart::before { content: ""; position: absolute; top: 1px; left: calc(var(--space-5) + var(--space-2)); right: var(--space-2); height: var(--line); background: var(--border); }
   .section { display: flex; flex-direction: column; gap: 1px; margin-bottom: var(--space-3); }
   .compact .section { margin-bottom: var(--space-2); }
   h3 { padding: var(--space-1) var(--space-2); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-faint); }

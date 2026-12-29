@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.3/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.6/mosaico.exe");
 const SHOTS = process.env.MOSAICO_SHOTS;
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e03-"));
 const data = join(root, "data");
@@ -271,6 +271,16 @@ try {
   await row(12);
   await drag(await at(`section [data-tab="c11"]`), await row(12, 0.4, 0.12));
   check("8. extraer como pestaña principal", idsOf(tabOf("c11")).length === 1 && idsOf(tabOf("c1")).length === 5);
+
+  // Pestañas por panel: botón propio y la cabecera de otro panel como destino.
+  check("cada panel con conversación ofrece «+»", await s(`[...document.querySelectorAll('.workbench section')].every(x=>x.querySelector('header [aria-label="Nueva pestaña en este panel"]'))`));
+  await s(`document.querySelector('aside [data-drop-main="${dev}"]').click()`);
+  await sleep(500);
+  const [home, other] = [paneOf("c1").id, paneOf("c2").id];
+  await drag(await at(`section [data-tab="c10"]`), await at(`section[data-pane="${other}"] header`, 0.5, 0.5));
+  check("soltar una pestaña en otra cabecera la mueve a ese grupo", same(paneOf("c10").tabs, ["c2", "c10"]) && paneOf("c10").id === other, paneOf("c10").tabs.join());
+  await drag(await at(`section [data-tab="c10"]`), await at(`section[data-pane="${home}"] header`, 0.5, 0.5));
+  check("y puede volver a su panel", same(paneOf("c1").tabs, ["c1", "c10"]), paneOf("c1").tabs.join());
 
   // 11. Quinta región fuera de un 2x2.
   await s(`document.querySelector('aside [data-drop-main="${dev}"]').click()`);

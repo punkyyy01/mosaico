@@ -1,4 +1,4 @@
-# Mosaico (nombre provisional) — 0.3.0-alpha.3
+# Mosaico (nombre provisional) — 0.3.0-alpha.6
 
 Espacio de trabajo de escritorio para usar varios servicios de IA a la vez (ChatGPT, Codex,
 Claude, Claude Code, Gemini, Perplexity y cualquier URL que añadas), en pestañas y paneles,

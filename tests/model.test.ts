@@ -405,3 +405,21 @@ describe("geometría y atajos", () => {
     expect(normalizeUrl("file:///c:/x")).toBeNull();
   });
 });
+
+describe("Ctrl+Tab", () => {
+  it("recorre las pestañas del panel y, con una sola, las principales", () => {
+    const s = m.createState();
+    const a = m.addConversation(s, { providerId: "gemini" })!;
+    const pane = m.locate(s, a.id)!.pane.id;
+    const b = m.addConversation(s, { providerId: "chatgpt", paneId: pane })!;
+    const c = m.addConversation(s, { providerId: "claude", activate: false })!;
+    m.activate(s, a.id);
+    m.cycleTab(s, 1);
+    expect(m.activeConversation(s)).toBe(b.id);
+    m.cycleTab(s, 1);
+    expect(m.activeConversation(s)).toBe(a.id);
+    m.activate(s, c.id);
+    m.cycleTab(s, 1);
+    expect(m.locate(s, m.activeConversation(s)!)!.pane.id).toBe(pane);
+  });
+});

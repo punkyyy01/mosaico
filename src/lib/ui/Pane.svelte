@@ -97,7 +97,6 @@
               <TabItem conversation={id} variant="strip" current={pane.active === id} />
             {/each}
           </div>
-          <button class="icon" title="Nueva pestaña en este panel" aria-label="Nueva pestaña en este panel" onclick={() => providerMenu(pane.id)}><Icon name="plus" size={15} /></button>
         {:else if tab}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
@@ -115,6 +114,9 @@
               <span class="ellipsis">{model.title(app, tab)}</span>
             {/if}
           </div>
+        {/if}
+        {#if tab}
+          <button class="icon" title="Nueva pestaña en este panel" aria-label="Nueva pestaña en este panel" onclick={() => providerMenu(pane.id)}><Icon name="plus" size={15} /></button>
         {/if}
 
         {#if tab && origin}
@@ -197,7 +199,9 @@
   .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); height: 100%; padding: var(--space-5); color: var(--text-faint); text-align: center; }
   .placeholder p { max-width: 100%; }
   /* Paneles estrechos: se van retirando controles; todos siguen en el menú del panel. */
-  @container head (max-width: 560px) { .tabstrip ~ .origin:not(.foreign), .tabstrip ~ .nav, .tabstrip ~ .zoom { display: none; } }
+  /* Con pestañas, el sitio es para ellas: la navegación sigue en el menú del panel. */
+  @container head (max-width: 800px) { .tabstrip ~ .nav { display: none; } }
+  @container head (max-width: 560px) { .tabstrip ~ .origin:not(.foreign), .tabstrip ~ .zoom { display: none; } }
   @container head (max-width: 380px) { .nav, .origin:not(.foreign), .zoom { display: none; } }
   @container head (max-width: 250px) { .origin, header > .icon[aria-label="Cerrar panel"], header > .icon[aria-label="Expandir panel"] { display: none; } }
   header.marked { background: var(--accent-soft); box-shadow: inset 0 0 0 var(--line) var(--accent); }

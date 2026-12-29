@@ -550,8 +550,8 @@ export function runAction(action: ActionId) {
       if (model.panesOf(main.root).length > 1) return closePane(pane!.id);
       return closeMain(main.id);
     case "reopenTab": return reopen();
-    case "nextTab": model.cycleMain(app, 1); break;
-    case "prevTab": model.cycleMain(app, -1); break;
+    case "nextTab": model.cycleTab(app, 1); break;
+    case "prevTab": model.cycleTab(app, -1); break;
     case "nextInner": model.cycleInner(app, 1); break;
     case "prevInner": model.cycleInner(app, -1); break;
     case "toggleSidebar":

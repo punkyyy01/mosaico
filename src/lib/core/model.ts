@@ -794,6 +794,13 @@ export function cycleInner(s: AppState, step: 1 | -1) {
   activate(s, pane.tabs[wrap(pane.tabs.indexOf(pane.active!) + step, pane.tabs.length)]);
 }
 
+/** Ctrl+Tab: las pestañas del panel activo; con una sola, las pestañas principales. */
+export function cycleTab(s: AppState, step: 1 | -1) {
+  const main = activeMain(activeWorkspace(s));
+  if (main && activePane(main).tabs.length > 1) cycleInner(s, step);
+  else cycleMain(s, step);
+}
+
 export function cyclePane(s: AppState) {
   const main = activeMain(activeWorkspace(s));
   if (!main) return;

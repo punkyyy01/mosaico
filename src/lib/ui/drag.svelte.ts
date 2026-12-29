@@ -71,7 +71,9 @@ function rowTarget(source: Source, element: HTMLElement, x: number, y: number): 
     const after = at > 0.5;
     const mark = { id: convId, place: after ? "after" : "before" } as const;
     const own = source.kind === "conversation" ? model.locate(app, source.id) : null;
-    if (own && own.main.id === found.main.id) {
+    // Con una conversación por panel se permutan posiciones; con grupos de pestañas,
+    // la conversación pasa al panel de la fila sobre la que se suelta.
+    if (own && own.main.id === found.main.id && model.panesOf(found.main.root).every((p) => p.tabs.length < 2)) {
       const order = model.conversationsOf(found.main.root);
       const beforeId = after ? (order[order.indexOf(convId) + 1] ?? null) : convId;
       if (beforeId === source.id || convId === source.id) return null;
@@ -79,7 +81,8 @@ function rowTarget(source: Source, element: HTMLElement, x: number, y: number): 
     }
     const destination = { kind: "tabs", paneId: found.pane.id, index: found.index + (after ? 1 : 0) } as const;
     const result = store.simulate(source, destination);
-    return result && { label: `Pestaña interna en ${model.mainTitle(app, found.main)}`, mark, run: () => void store.move(source, destination, false) };
+    const inside = own?.main.id === found.main.id;
+    return result && { label: inside ? "Mover la pestaña aquí" : `Pestaña interna en ${model.mainTitle(app, found.main)}`, mark, run: () => void store.move(source, destination, inside) };
   }
 
   const mainId = element.dataset.dropMain!;
@@ -158,6 +161,12 @@ function findTarget(x: number, y: number, source: Source): Target | null {
   if (head && source.kind === "pane" && head.dataset.dropHead !== source.id) {
     const paneId = head.dataset.dropHead!;
     return plan(source, { kind: "swap", paneId }, "Intercambiar paneles", { id: paneId, place: "into" });
+  }
+
+  // Como en un navegador: soltar en la cabecera de un panel añade la pestaña a su grupo.
+  if (head && source.kind !== "pane") {
+    const paneId = head.dataset.dropHead!;
+    return plan(source, { kind: "tabs", paneId }, "Pestaña interna de este panel", { id: paneId, place: "into" });
   }
 
   const side = outerZone(ui.area, x, y);
