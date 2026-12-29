@@ -1,4 +1,4 @@
-# Limitaciones conocidas (0.1.0-alpha.1)
+# Limitaciones conocidas (0.2.0-alpha.2)
 
 ## Proveedores y navegador integrado
 
@@ -15,11 +15,15 @@
 
 ## Interfaz
 
-- Las vistas web son ventanas nativas: bajo diálogos, configuración, buscador y **mientras se
-  arrastra** (pestañas, paneles, divisores) se ocultan y se ve el título en su lugar.
-- El diseño es provisional. Los menús contextuales usan el estilo de Windows.
-- Con muchas pestañas en un panel estrecho, la barra se desplaza con la rueda; no hay menú de
-  desbordamiento.
+- Las vistas web son ventanas nativas: bajo diálogos, configuración, buscador y arrastres se
+  muestra una **imagen fija** de cada página. Tarda unas décimas en abrir; si la captura no llega a
+  tiempo, se ve el fondo con el título. Un vídeo o una respuesta en curso no se mueven mientras tanto.
+- Los menús contextuales usan el estilo de Windows. La barra de título es la de Windows, teñida.
+- Solo hay tema oscuro.
+- Los favoritos de la barra lateral son proveedores; para tener a mano una conversación, fíjala.
+- Los proveedores se ordenan con flechas en Configuración, no arrastrando.
+- En paneles estrechos la cabecera retira controles; siguen en el menú «···».
+- En ventanas de menos de unos 900 px conviene usar la barra compacta (no se activa sola).
 
 ## Suspensión y memoria
 
@@ -35,10 +39,10 @@
 
 - Ejecutable sin firmar y sin instalador; no hay actualizaciones automáticas.
 - Tamaño y posición de la ventana se guardan en `%APPDATA%\dev.local.mosaico`, también si se usa
-  `MOSAICO_DATA_DIR`. Probado en un solo monitor.
+  `MOSAICO_DATA_DIR`. Probado en un solo monitor, al 125 %.
 - WebView2 es un componente de Microsoft con sus propios ajustes de diagnóstico y SmartScreen;
   la aplicación no añade telemetría ni desactiva esas protecciones.
 - Si la interfaz propia se bloqueara, cerrar la ventana dos veces fuerza la salida.
 - La compilación usa el toolchain portátil del proyecto de investigación anterior.
-- `svelte-check`: 0 errores y 18 avisos por sintaxis de Svelte marcada como obsoleta
+- `svelte-check`: 0 errores y 26 avisos por sintaxis de Svelte marcada como obsoleta
   (`class:`, `use:`, `{@const}`). Pendiente de migrar.

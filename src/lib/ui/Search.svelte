@@ -1,54 +1,120 @@
 <script lang="ts">
   import * as model from "../core/model";
+  import { rank, type Entry, type Group } from "../core/search";
+  import type { ActionId } from "../core/shortcuts";
   import * as store from "../state/store.svelte";
   import { app, ui } from "../state/store.svelte";
   import { autofocus } from "./focus";
+  import Icon, { type IconName } from "./Icon.svelte";
   import ProviderIcon from "./ProviderIcon.svelte";
 
-  interface Result {
+  interface Result extends Entry {
     key: string;
-    label: string;
-    detail: string;
+    detail?: string;
     providerId?: string;
     favicon?: string | null;
+    icon?: IconName;
+    glyph?: { text: string; color: string };
+    hint?: string;
     run: () => void;
   }
 
   let query = $state("");
   let selected = $state(0);
 
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const TITLES: Record<Group, string> = {
+    tabs: "Pestañas abiertas",
+    actions: "Acciones",
+    providers: "Nueva conversación",
+    workspaces: "Espacios",
+    closed: "Cerradas recientemente",
+  };
 
-  const all = $derived<Result[]>([
-    ...Object.values(app.tabs)
-      .sort((a, b) => b.lastActive - a.lastActive)
-      .map((t) => ({
-        key: t.id,
-        label: model.tabTitle(app, t),
-        detail: `Pestaña · ${model.locateTab(app, t.id)?.workspace.name ?? ""} · ${t.url}`,
-        providerId: t.providerId,
-        favicon: t.favicon,
-        run: () => store.activate(t.id),
+  const shortcut = (id: ActionId) => app.settings.shortcuts[id]?.replace("Comma", ",");
+  const close = () => store.closeOverlay();
+  const then = (run: () => void) => () => {
+    ui.overlay = null;
+    run();
+  };
+
+  function action(key: string, label: string, icon: IconName, run: () => void, id?: ActionId, extra = ""): Result {
+    return { group: "actions", key, label, icon, extra, hint: id && shortcut(id), run: then(run) };
+  }
+
+  const all = $derived.by<Result[]>(() => {
+    const active = store.activeTabId();
+    return [
+      ...Object.values(app.tabs)
+        .sort((a, b) => b.lastActive - a.lastActive)
+        .map((t): Result => {
+          const where = model.locateTab(app, t.id)?.workspace.name ?? "";
+          return {
+            group: "tabs",
+            key: t.id,
+            label: model.tabTitle(app, t),
+            detail: app.workspaces.length > 1 ? where : store.provider(t.providerId).name,
+            extra: `${store.provider(t.providerId).name} ${where} ${t.url}`,
+            providerId: t.providerId,
+            favicon: t.favicon,
+            run: () => store.activate(t.id),
+          };
+        }),
+      action("new", "Nueva conversación", "newChat", () => store.newTab(), "newTab", "pestaña"),
+      action("split-right", "Dividir a la derecha", "splitRight", () => store.runAction("splitRight"), "splitRight", "nuevo panel"),
+      action("split-down", "Dividir abajo", "splitDown", () => store.runAction("splitDown"), "splitDown", "nuevo panel"),
+      action("focus", "Modo de concentración", "focus", () => store.runAction("focusMode"), "focusMode", "pantalla limpia"),
+      action("sidebar", "Mostrar u ocultar la barra lateral", "sidebar", () => store.runAction("toggleSidebar"), "toggleSidebar"),
+      action("layout", app.settings.tabLayout === "vertical" ? "Usar pestañas horizontales" : "Usar pestañas verticales", "panels", () => {
+        app.settings.tabLayout = app.settings.tabLayout === "vertical" ? "horizontal" : "vertical";
+        store.focusActiveView();
+      }),
+      ...(active
+        ? [
+            action("copy", "Copiar enlace de la pestaña", "copy", () => store.copyLink(active)),
+            action("address", "Ver o editar la dirección", "globe", () => store.runAction("showAddress"), "showAddress", "url"),
+            action("external", "Abrir la pestaña en el navegador", "external", () => store.openInBrowser(active)),
+          ]
+        : []),
+      ...(app.closed.length ? [action("reopen", "Recuperar pestaña cerrada", "history", () => store.reopen(), "reopenTab")] : []),
+      action("workspace", "Nuevo espacio", "layers", () => (ui.dialog = { kind: "workspace", id: null })),
+      { group: "actions", key: "settings", label: "Configuración", icon: "settings", extra: "preferencias ajustes", hint: shortcut("settings"), run: () => store.openOverlay("settings") },
+      ...store.providers().map((p): Result => ({
+        group: "providers",
+        key: `new-${p.id}`,
+        label: p.name,
+        extra: `nueva conversación ${p.url}`,
+        providerId: p.id,
+        run: () => store.newTab(p.id),
       })),
-    ...app.workspaces.map((w) => ({
-      key: w.id,
-      label: `${w.icon} ${w.name}`,
-      detail: "Espacio de trabajo",
-      run: () => { app.activeWorkspace = w.id; ui.overlay = null; store.focusActiveView(); },
-    })),
-    ...store.providers().map((p) => ({
-      key: `new-${p.id}`,
-      label: `Nueva pestaña de ${p.name}`,
-      detail: p.url,
-      providerId: p.id,
-      run: () => store.newTab(p.id),
-    })),
-  ]);
-  const results = $derived(all.filter((r) => fold(`${r.label} ${r.detail}`).includes(fold(query))).slice(0, 50));
+      ...app.workspaces.map((w): Result => ({
+        group: "workspaces",
+        key: w.id,
+        label: w.name,
+        extra: "espacio de trabajo",
+        glyph: { text: w.icon, color: w.color },
+        detail: w.id === app.activeWorkspace ? "Actual" : undefined,
+        run: () => store.switchWorkspace(w.id),
+      })),
+      ...app.closed.map((c, index): Result => ({
+        group: "closed",
+        key: `closed-${c.tab.id}`,
+        label: model.tabTitle(app, c.tab),
+        extra: c.tab.url,
+        detail: store.provider(c.tab.providerId).name,
+        providerId: c.tab.providerId,
+        favicon: c.tab.favicon,
+        run: then(() => store.reopen(index)),
+      })),
+    ];
+  });
+
+  // Sin texto se muestra lo esencial; al escribir, todo lo que coincida.
+  const groups = $derived(rank(query, all, query.trim() ? 8 : 5).filter((g) => query.trim() || g.group !== "closed"));
+  const results = $derived(groups.flatMap((g) => g.items));
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === "ArrowDown") selected = Math.min(results.length - 1, selected + 1);
-    else if (event.key === "ArrowUp") selected = Math.max(0, selected - 1);
+    if (event.key === "ArrowDown") selected = (selected + 1) % Math.max(1, results.length);
+    else if (event.key === "ArrowUp") selected = (selected - 1 + results.length) % Math.max(1, results.length);
     else if (event.key === "Enter") results[selected]?.run();
     else return;
     event.preventDefault();
@@ -62,31 +128,61 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={(e) => e.target === e.currentTarget && (ui.overlay = null)}>
-  <div class="box">
-    <input type="text" placeholder="Buscar pestañas, espacios o servicios…" bind:value={query} use:autofocus oninput={() => (selected = 0)} {onkeydown} />
-    <div class="list">
-      {#each results as r, i (r.key)}
-        <button class:selected={i === selected} use:reveal={i === selected} onclick={r.run}>
-          {#if r.providerId}<ProviderIcon providerId={r.providerId} favicon={r.favicon} />{/if}
-          <span class="ellipsis">{r.label}</span>
-          <small class="ellipsis">{r.detail}</small>
-        </button>
+<div class="backdrop" onclick={(e) => e.target === e.currentTarget && close()}>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Buscar">
+    <label class="field">
+      <Icon name="search" />
+      <input
+        data-capture-keys
+        placeholder="Buscar pestañas, espacios, servicios o acciones"
+        aria-label="Buscar"
+        spellcheck="false"
+        bind:value={query}
+        use:autofocus
+        oninput={() => (selected = 0)}
+        onkeydown={(e) => {
+          // La misma combinación que lo abre, lo cierra.
+          const toggle = e.ctrlKey && e.key.toLowerCase() === "k";
+          if (toggle) { e.preventDefault(); e.stopPropagation(); close(); } else onkeydown(e);
+        }}
+      />
+      <kbd>Esc</kbd>
+    </label>
+    <div class="list" role="listbox">
+      {#each groups as g (g.group)}
+        <h3>{TITLES[g.group]}</h3>
+        {#each g.items as r (r.key)}
+          {@const index = results.indexOf(r)}
+          <button role="option" aria-selected={index === selected} class:selected={index === selected} use:reveal={index === selected} onpointermove={() => (selected = index)} onclick={r.run}>
+            <span class="lead">
+              {#if r.providerId}<ProviderIcon providerId={r.providerId} favicon={r.favicon} />
+              {:else if r.glyph}<span style:color={r.glyph.color}>{r.glyph.text}</span>
+              {:else if r.icon}<Icon name={r.icon} />{/if}
+            </span>
+            <span class="ellipsis label">{r.label}</span>
+            {#if r.detail}<span class="detail">{r.detail}</span>{/if}
+            {#if r.hint}<kbd>{r.hint}</kbd>{/if}
+          </button>
+        {/each}
       {:else}
-        <p>Sin resultados</p>
+        <p>Nada coincide con «{query}»</p>
       {/each}
     </div>
   </div>
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; background: rgb(0 0 0 / 55%); }
-  .box { width: min(640px, 92vw); max-height: 70vh; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-l); padding: var(--space-2); }
-  input { width: 100%; padding: var(--space-2) var(--space-3); font-size: var(--size-l); }
-  .list { overflow-y: auto; margin-top: var(--space-2); }
-  button { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; padding: var(--space-2); }
-  button.selected { background: var(--bg-hover); }
-  button span { flex: none; max-width: 55%; }
-  small { color: var(--text-faint); min-width: 0; }
-  p { text-align: center; color: var(--text-dim); }
+  .backdrop { position: fixed; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-start; padding: min(12vh, 110px) var(--space-4) var(--space-4); background: var(--scrim); animation: fade var(--fast) var(--ease); }
+  .palette { display: flex; flex-direction: column; width: min(620px, 100%); max-height: min(520px, 100%); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius-l); box-shadow: var(--shadow-overlay); overflow: hidden; animation: appear var(--medium) var(--ease); }
+  .field { display: flex; align-items: center; gap: var(--space-3); flex: none; height: 48px; padding: 0 var(--space-4); border-bottom: var(--line) solid var(--border); color: var(--text-faint); }
+  input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font-size: var(--text-l); outline: none; }
+  .list { overflow-y: auto; padding: var(--space-2); }
+  h3 { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-faint); }
+  button { display: flex; justify-content: flex-start; gap: var(--space-3); width: 100%; height: 34px; padding: 0 var(--space-2); text-align: left; }
+  button:hover:not(:disabled) { background: transparent; }
+  button.selected:hover, button.selected { background: var(--bg-active); }
+  .lead { display: grid; place-items: center; flex: none; width: 16px; color: var(--text-dim); }
+  .label { flex: 1; }
+  .detail { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-s); color: var(--text-faint); }
+  p { padding: var(--space-5); text-align: center; color: var(--text-dim); }
 </style>

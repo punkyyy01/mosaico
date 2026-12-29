@@ -1,44 +1,40 @@
-# Resultados (29-12-2026)
+# Resultados de 0.2.0-alpha.2 (29-12-2026)
 
 ## Pruebas automáticas
 
 | Conjunto | Resultado |
 |---|---|
-| Rust (`build.ps1 test`): persistencia, URL, atajos, descargas | 9/9 |
-| TypeScript (`npm test`): modelo, geometría, atajos, restauración | 18/18 |
-| Extremo a extremo sobre el `.exe` release (`node tests/e2e.mjs`) | 55/55, dos veces seguidas |
-| `svelte-check` | 0 errores, 18 avisos de obsolescencia |
+| Rust (`build.ps1 test`) | 13/13 |
+| TypeScript (`npm test`) | 26/26 |
+| Extremo a extremo sobre el `.exe` release (`node tests/e2e.mjs`) | 77/77 |
+| `svelte-check` | 0 errores, 26 avisos de obsolescencia |
 
-La prueba de extremo a extremo usa un servidor local y datos aislados; maneja la aplicación por el
-protocolo de depuración de WebView2 y ventanas Win32. Incluye: restauración, aislamiento del IPC,
-popup con `opener`, pestaña nueva, descargas sin sobrescribir, historial, zoom, paneles, arrastre,
-menú nativo, atajo desde la página, espacios, suspensión, bandeja, instancia única, cierre forzado,
-estado dañado, borrado de datos y persistencia de cookies, localStorage e IndexedDB.
-Los arrastres y el teclado son sintéticos, no sustituyen la prueba con ratón y teclado reales.
+La prueba de extremo a extremo usa un servidor local, datos aislados, un sustituto de `claude.exe` y
+ratón y teclado sintéticos. No sustituye la prueba con hardware real.
 
-Fallos reales que encontró y se corrigieron: vistas creadas detrás de la interfaz; zoom no
-guardado; vistas sin recrear tras borrar datos; error del teclado con eventos sin elemento;
-pestañas ocultas sin poder desplazarse. También se previno la pérdida de foco al renombrar.
+Fallos reales que encontró y se corrigieron en esta etapa: «Deshacer» no hacía nada; los destinos de
+otros espacios desplazaban la lista durante el arrastre; en paneles estrechos las pestañas
+horizontales quedaban con anchura cero. La revisión de capturas encontró además: fondo negro bajo
+buscador y diálogos en páginas reales, y el selector de espacio duplicado en modo horizontal.
+
+## Revisión visual
+`node tests/visual.mjs` con datos ficticios, sin iniciar sesión, al 125 %: 1366×728 y 900×600
+píxeles físicos. Sin revisar: 100 %, 150 %, ventana maximizada y segundo monitor.
 
 ## Rendimiento
 
-Condiciones: Windows 11 Pro 10.0.26200, AMD Ryzen 5 7535HS, 15,3 GB de RAM, WebView2 159,
-escala 125 %, build release, **sin iniciar sesión** (portadas públicas), 12–40 s tras abrir,
-una sola ejecución por escenario. Memoria = suma del conjunto de trabajo **privado** de todo el
-árbol de procesos. CPU = % de un núcleo durante 20 s.
+Windows 11 Pro 26200, Ryzen 5 7535HS, 15,3 GB, escala 125 %, portadas públicas sin sesión, una
+ejecución por escenario. Memoria = conjunto de trabajo privado de todo el árbol de procesos.
 
-| Escenario | Procesos | Memoria privada | Comprometida | CPU |
+| Escenario | Memoria 0.1 | Memoria 0.2 | CPU 0.1 | CPU 0.2 |
 |---|---|---|---|---|
-| Sin pestañas | 7 | 92 MB | 158 MB | 0,9 % |
-| 1 pestaña (ChatGPT) | 8 | 172 MB | 282 MB | 2,2 % |
-| 4 pestañas cargadas, 1 visible | 14 | 596 MB | 1024 MB | 4,6 % |
-| Las mismas, 3 ocultas suspendidas | 14 | 261 MB | 910 MB | 1,8 % |
-| 4 paneles visibles | 15 | 890 MB | 1103 MB | 20,6 % |
+| Sin pestañas | 92 MB | 99 MB | 0,9 % | 0,2 % |
+| 1 pestaña (ChatGPT) | 172 MB | 192 MB | 2,2 % | 1,5 % |
+| 4 pestañas, 1 visible | 596 MB | 680 MB | 4,6 % | 5,9 % |
+| Las mismas, 3 suspendidas | 261 MB | 340 MB | 1,8 % | 2,3 % |
+| 4 paneles visibles | 890 MB | 913 MB | 20,6 % | 16,3 % |
 
-Desglose sin pestañas: núcleo 4 MB, interfaz (render) 15 MB, navegador 23 MB, GPU 39 MB,
-servicios y gestor de fallos 11 MB. La interfaz estaba lista entre 0,63 y 0,71 s (arranque con
-el equipo ya caliente; las páginas tardan lo que tarde la red).
-
-El gasto dominante son las páginas. La suspensión reduce la memoria física (conjunto de trabajo),
-no tanto la comprometida. El 20 % de CPU con cuatro portadas visibles se debe a lo que ejecutan
-esas páginas (no se ha perfilado cuál). Binario: `mosaico.exe` 4,3 MB + `WebView2Loader.dll` 0,16 MB.
+CPU en % de un núcleo. Las cifras de 0.1 son de una medición anterior, no de la misma sesión (la 0.1
+no se pudo ejecutar en paralelo sin interferir con la aplicación en uso), y las portadas pueden
+haber cambiado: las diferencias no son atribuibles solo a la interfaz. Interfaz lista en 0,52–0,87 s
+(0.1: 0,63–0,71 s). `mosaico.exe`: 4,50 → 4,96 MB (fuente, logotipos e iconos).

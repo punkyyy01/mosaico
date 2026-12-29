@@ -55,6 +55,9 @@ export const remoteStop = () => invoke<void>("remote_stop");
 export const onRemoteState = (handler: (state: RemoteState) => void) =>
   listen<RemoteState>("remote-state", (e) => handler(e.payload));
 
+export const viewsSnapshot = () => invoke<{ id: string; image: string }[]>("views_snapshot");
+export const copyText = (text: string) => invoke<void>("copy_text", { text });
+
 export const onViewEvent = (handler: (event: ViewEvent) => void) =>
   listen<ViewEvent>("view-event", (e) => handler(e.payload));
 export const onCloseRequested = (handler: () => void) => listen("close-requested", handler);

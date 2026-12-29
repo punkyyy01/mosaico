@@ -18,10 +18,14 @@ pub struct AppPaths {
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // Con datos aislados (MOSAICO_DATA_DIR) no se comparte instancia con la aplicación habitual.
+    if std::env::var_os("MOSAICO_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             shell::show_main(app);
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .setup(|app| {
             // MOSAICO_DATA_DIR permite una instalación portátil o datos aislados para pruebas.
@@ -53,6 +57,8 @@ pub fn run() {
             commands::diagnostics,
             commands::shell_focus,
             commands::window_action,
+            commands::views_snapshot,
+            commands::copy_text,
             commands::remote_start,
             commands::remote_stop,
             commands::remote_status,

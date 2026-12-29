@@ -1,8 +1,8 @@
 // Estado reactivo y casos de uso. Los componentes solo leen y llaman a estas funciones.
 import * as model from "../core/model";
-import { allProviders, normalizeUrl, providerOf } from "../core/providers";
+import { normalizeUrl, orderedProviders, providerOf } from "../core/providers";
 import { ACTIONS, type ActionId } from "../core/shortcuts";
-import { canSplit, computeLayout, type Rect } from "../core/layout";
+import { canSplit, computeLayout, PANE_HEADER, type Rect } from "../core/layout";
 import type { AppState, Direction } from "../core/types";
 import * as bridge from "../platform/bridge";
 
@@ -28,10 +28,17 @@ export const runtime: Record<string, TabRuntime> = $state({});
 export const ui = $state({
   ready: false,
   overlay: null as "settings" | "search" | null,
+  settingsSection: "general",
+  focusMode: false,
+  /** Panel cuya dirección se está mostrando para verla o editarla. */
+  addressPane: null as string | null,
+  /** Las vistas web están ocultas y sustituidas por su captura (diálogos y arrastres). */
+  covered: false,
+  shots: {} as Record<string, string>,
   dialog: null as Dialog,
   dragging: false,
   renaming: null as string | null,
-  toast: "",
+  toast: null as { id: number; text: string; action?: { label: string; run: () => void } } | null,
   /** Zona donde se colocan los paneles, en píxeles CSS de la ventana. */
   area: { x: 0, y: 0, width: 0, height: 0 } as Rect,
   dpr: window.devicePixelRatio,
@@ -61,10 +68,51 @@ function ensureRuntime(id: string): TabRuntime {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(message: string) {
-  ui.toast = message;
+let toastId = 0;
+export function toast(text: string, action?: { label: string; run: () => void }) {
+  ui.toast = { id: ++toastId, text, action };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (ui.toast = ""), 6000);
+  toastTimer = setTimeout(() => (ui.toast = null), action ? 7000 : 4000);
+}
+
+// ---------- Superposiciones ----------
+
+let coverRequest = 0;
+
+/** Sustituye las páginas por su captura para que la interfaz pueda dibujarse encima. */
+export async function cover() {
+  // Ya cubierto: las páginas están ocultas y una captura nueva saldría vacía.
+  if (ui.covered) return;
+  const request = ++coverRequest;
+  const shots = await bridge.viewsSnapshot().catch(() => []);
+  if (request !== coverRequest || !overlayOpen()) return;
+  ui.shots = Object.fromEntries(shots.map((s) => [s.id, s.image]));
+  ui.covered = true;
+}
+
+export function uncover() {
+  coverRequest += 1;
+  if (!ui.covered) return;
+  ui.covered = false;
+  ui.shots = {};
+  focusActiveView();
+}
+
+let settingsBefore = "";
+
+export function openOverlay(name: "search" | "settings", section?: string) {
+  if (section) ui.settingsSection = section;
+  if (name === "settings" && ui.overlay !== "settings") settingsBefore = JSON.stringify([app.settings, app.customProviders]);
+  ui.overlay = name;
+  bridge.shellFocus().catch(report);
+}
+
+export function closeOverlay() {
+  const changed = ui.overlay === "settings" && settingsBefore !== JSON.stringify([app.settings, app.customProviders]);
+  ui.overlay = null;
+  ui.dialog = null;
+  if (changed) toast("Configuración guardada");
+  focusActiveView();
 }
 
 const report = (error: unknown) => toast(String(error));
@@ -79,22 +127,14 @@ export function visibleLayout() {
   return computeLayout(expanded ?? workspace.root, ui.area);
 }
 
-/** Alto de la cabecera de cada panel (pestañas + barra) y borde del panel activo. */
-export const PANE_HEADER = 66;
-export const PANE_BORDER = 2;
-
 export function contentRect(pane: Rect): Rect {
-  return {
-    x: pane.x + PANE_BORDER,
-    y: pane.y + PANE_HEADER,
-    width: Math.max(0, pane.width - PANE_BORDER * 2),
-    height: Math.max(0, pane.height - PANE_HEADER - PANE_BORDER),
-  };
+  const header = ui.focusMode ? 0 : PANE_HEADER;
+  return { x: pane.x, y: pane.y + header, width: pane.width, height: Math.max(0, pane.height - header) };
 }
 
 export function visibleViews(): bridge.ViewSpec[] {
   ui.viewEpoch; // dependencia reactiva
-  if (!ui.ready || overlayOpen() || ui.area.width <= 0) return [];
+  if (!ui.ready || ui.covered || ui.area.width <= 0) return [];
   const panes = model.panesOf(model.activeWorkspace(app).root);
   const k = ui.dpr;
   return visibleLayout().panes.flatMap((box) => {
@@ -216,6 +256,46 @@ export function closeTab(tabId: string, force = false) {
   }
   model.closeTab(app, tabId);
   discardView(tabId);
+  toast("Pestaña cerrada", { label: "Deshacer", run: () => reopen(0) });
+}
+
+export function closeOtherTabs(tabId: string) {
+  const ids = model.closeOthers(app, tabId);
+  ids.forEach(discardView);
+  if (ids.length) toast(ids.length === 1 ? "1 pestaña cerrada" : `${ids.length} pestañas cerradas`);
+  focusActiveView();
+}
+
+export function copyLink(tabId: string) {
+  const tab = app.tabs[tabId];
+  if (tab) bridge.copyText(tab.url).then(() => toast("Enlace copiado"), report);
+}
+
+export function switchWorkspace(id: string) {
+  app.activeWorkspace = id;
+  ui.overlay = null;
+  focusActiveView();
+}
+
+export function moveProvider(id: string, delta: -1 | 1) {
+  const ids = allProvidersOrdered().map((p) => p.id);
+  const from = ids.indexOf(id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= ids.length) return;
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  app.settings.providerOrder = ids;
+}
+
+export function toggleHidden(id: string) {
+  const hidden = app.settings.hiddenProviders;
+  if (hidden.includes(id)) app.settings.hiddenProviders = hidden.filter((p) => p !== id);
+  else if (app.settings.defaultProvider === id) toast("Elige antes otro proveedor predeterminado.");
+  else app.settings.hiddenProviders = [...hidden, id];
+}
+
+export function toggleFavorite(id: string) {
+  const favorites = app.settings.favoriteProviders;
+  app.settings.favoriteProviders = favorites.includes(id) ? favorites.filter((p) => p !== id) : [...favorites, id];
 }
 
 export function reopen(index = 0) {
@@ -273,7 +353,7 @@ export function removeWorkspace(id: string) {
   ui.dialog = {
     kind: "confirm",
     title: `Eliminar «${workspace.name}»`,
-    message: count ? `Se cerrarán sus ${count} pestañas (podrás recuperarlas desde «Cerradas»).` : "El espacio está vacío.",
+    message: count ? `Se cerrarán sus ${count} pestañas (podrás recuperarlas entre las cerradas).` : "El espacio está vacío.",
     confirm: "Eliminar",
     run: () => model.removeWorkspace(app, id).forEach(discardView),
   };
@@ -317,10 +397,15 @@ export function addCustomProvider(name: string, address: string, color: string):
 
 export function removeCustomProvider(id: string) {
   app.customProviders = app.customProviders.filter((p) => p.id !== id);
+  const settings = app.settings;
+  for (const key of ["providerOrder", "hiddenProviders", "favoriteProviders"] as const) settings[key] = settings[key].filter((p) => p !== id);
   if (app.settings.defaultProvider === id) app.settings.defaultProvider = "chatgpt";
 }
 
-export const providers = () => allProviders(app.customProviders);
+export const allProvidersOrdered = () => orderedProviders(app.customProviders, app.settings.providerOrder);
+/** Los que se ofrecen al abrir pestañas. */
+export const providers = () => allProvidersOrdered().filter((p) => !app.settings.hiddenProviders.includes(p.id));
+export const favorites = () => providers().filter((p) => app.settings.favoriteProviders.includes(p.id));
 export const provider = (id: string) => providerOf(id, app.customProviders);
 
 // ---------- Atajos ----------
@@ -329,14 +414,10 @@ export function runAction(action: ActionId) {
   if (ui.dialog) return;
   const workspace = model.activeWorkspace(app);
   const pane = model.activePane(workspace);
-  const openOverlay = (name: "search" | "settings") => {
-    ui.overlay = ui.overlay === name ? null : name;
-    if (ui.overlay) bridge.shellFocus().catch(report);
-    else focusActiveView();
-  };
-  if (action === "search") return openOverlay("search");
-  if (action === "settings") return openOverlay("settings");
-  ui.overlay = null;
+  if (action === "search" || action === "settings") {
+    return ui.overlay === action ? closeOverlay() : openOverlay(action);
+  }
+  if (ui.overlay) closeOverlay();
   switch (action) {
     case "newTab": return newTab();
     case "closeTab":
@@ -346,7 +427,17 @@ export function runAction(action: ActionId) {
     case "reopenTab": return reopen();
     case "nextTab": model.cycleTab(app, 1); break;
     case "prevTab": model.cycleTab(app, -1); break;
-    case "toggleSidebar": app.sidebar.visible = !app.sidebar.visible; return;
+    case "toggleSidebar":
+      if (ui.focusMode) ui.focusMode = false;
+      else app.sidebar.visible = !app.sidebar.visible;
+      return;
+    case "focusMode": ui.focusMode = !ui.focusMode; break;
+    case "showAddress":
+      if (!pane.active) return;
+      ui.focusMode = false;
+      ui.addressPane = pane.id;
+      bridge.shellFocus().catch(report);
+      return;
     case "splitRight": split(pane.id, "row"); return;
     case "splitDown": split(pane.id, "column"); return;
     case "expandPane": model.toggleExpand(workspace, pane.id); break;
@@ -381,7 +472,10 @@ export function handleViewEvent({ id, kind, value }: bridge.ViewEvent) {
     case "favicon": tab.favicon = String(value); break;
     case "zoom": tab.zoom = Number(value); break;
     case "loading": state.loading = value === true; if (value) state.error = null; break;
-    case "error": state.error = value ? String(value) : null; break;
+    case "error":
+      state.error = value ? String(value) : null;
+      if (value && model.locateTab(app, id)?.pane.active === id) toast("No se pudo cargar la página", { label: "Reintentar", run: () => tabAction(id, "reload") });
+      break;
     case "history": Object.assign(state, { canBack: (value as { back: boolean }).back, canForward: (value as { forward: boolean }).forward }); break;
     case "audio": state.audio = value === true; break;
     case "downloads": state.downloads = Number(value); break;

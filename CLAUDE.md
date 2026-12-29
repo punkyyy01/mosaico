@@ -1,13 +1,13 @@
 # Mosaico (nombre provisional)
 
 Gestor de escritorio de servicios de IA web en pestañas y paneles. Tauri 2 + Rust + Svelte 5 +
-WebView2, solo Windows 11 x64. Versión 0.1.0-alpha.1. Responder en español.
+WebView2, solo Windows 11 x64. Versión 0.2.0-alpha.2. Responder en español.
 
 ## Estado y fases
-1. Base funcional — **entregada** (29-12-2026).
-2. Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
-3. Diseño visual, nombre e identidad (referencia: minimalismo de Claude Desktop, identidad propia).
-4. Pulido, distribución e instalador.
+1. Base funcional — entregada (29-12-2026).
+2. Rediseño de la interfaz (0.2.0-alpha.2) — **entregado** (29-12-2026); sistema en `docs/DISENO.md`.
+3. Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
+4. Nombre e identidad, pulido, distribución e instalador.
 
 ## Reglas del proyecto
 - Solo interfaces web oficiales: sin APIs privadas, scraping, suplantación de navegador ni
@@ -18,8 +18,10 @@ WebView2, solo Windows 11 x64. Versión 0.1.0-alpha.1. Responder en español.
 - No declarar hecha una función sin conectarla y probarla.
 
 ## Comandos
-- `.\build.ps1 build` → `release\Mosaico\` · `.\build.ps1 test` · `npm test` · `npm run check`
-- `node tests\e2e.mjs` (cerrar antes cualquier Mosaico abierto: usa instancia única y el puerto 9333)
+- `.\build.ps1 build` → `release\Mosaico-<versión>\` · `.\build.ps1 test` · `npm test` · `npm run check`
+- `node tests\e2e.mjs` · `node tests\visual.mjs <carpeta>` · `node tests\measure.mjs`
+- Las pruebas usan `MOSAICO_DATA_DIR` (que además desactiva la instancia única) y el puerto 9333;
+  la app del usuario puede seguir abierta. No la cierres ni sobrescribas su carpeta de `release`.
 
 ## Trampas conocidas
 - Las vistas van en ventanas anfitrionas con `HWND_TOP`; la captura `PrintWindow` sin eso engaña.
@@ -27,6 +29,9 @@ WebView2, solo Windows 11 x64. Versión 0.1.0-alpha.1. Responder en español.
 - Comando IPC nuevo: añadirlo en `build.rs`, `lib.rs` y `capabilities/main.json`.
 - Atajos: `core/shortcuts.ts` y `src-tauri/src/keys.rs` deben nombrar las teclas igual.
 - WebView2 no emite cambio de zoom cuando se asigna por código.
+- `CapturePreview` tarda 1,5 s en páginas reales: la imagen de fondo usa `Page.captureScreenshot`
+  con `fromSurface: false` (200 ms). Con las vistas ya ocultas la captura sale vacía.
+- Una `{@const}` de un estado que se anula en el mismo clic se recalcula y falla: captura antes.
 - No mantener prestado `MANAGER` mientras se llama a COM.
 
 Más en `docs/ARQUITECTURA.md`.

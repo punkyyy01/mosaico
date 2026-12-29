@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { SIDEBAR } from "../core/model";
   import { ACTIONS, comboFromEvent } from "../core/shortcuts";
   import * as bridge from "../platform/bridge";
   import * as store from "../state/store.svelte";
@@ -10,6 +11,7 @@
   import Search from "./Search.svelte";
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
+  import Toast from "./Toast.svelte";
   import Workbench from "./Workbench.svelte";
 
   onMount(() => {
@@ -43,6 +45,12 @@
     untrack(() => store.syncViews(views));
   });
 
+  // Diálogos y arrastres necesitan dibujarse donde están las páginas.
+  $effect(() => {
+    const needed = store.overlayOpen();
+    untrack(() => (needed ? store.cover() : store.uncover()));
+  });
+
   $effect(() => {
     if (!ui.ready) return;
     const combos = ACTIONS.map((a) => app.settings.shortcuts[a.id]).filter(Boolean);
@@ -66,15 +74,13 @@
     untrack(async () => {
       await tick();
       const id = store.activeTabId();
-      if (id && !store.overlayOpen() && !ui.renaming) store.tabAction(id, "focus");
+      if (id && !store.overlayOpen() && !ui.renaming && !ui.addressPane) store.tabAction(id, "focus");
     });
   });
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === "Escape" && (ui.overlay || ui.dialog)) {
-      ui.dialog = null;
-      ui.overlay = null;
-      store.focusActiveView();
+      store.closeOverlay();
       return;
     }
     // Recargar la interfaz propia no tiene sentido: actúa sobre la pestaña activa.
@@ -97,7 +103,11 @@
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
     ui.dragging = true;
-    const move = (e: PointerEvent) => (app.sidebar.width = Math.min(420, Math.max(180, e.clientX)));
+    const move = (e: PointerEvent) => {
+      // Arrastrar mucho hacia la izquierda pasa al modo compacto.
+      app.sidebar.compact = e.clientX < SIDEBAR.min - 60;
+      if (!app.sidebar.compact) app.sidebar.width = Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, e.clientX));
+    };
     const end = () => {
       ui.dragging = false;
       target.removeEventListener("pointermove", move);
@@ -111,48 +121,56 @@
     if (!(e.target instanceof Element && e.target.matches("input"))) e.preventDefault();
   };
   const onResize = () => (ui.dpr = window.devicePixelRatio);
+  const combo = $derived(app.settings.shortcuts.focusMode);
 </script>
 
 <svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} onresize={onResize} />
 
 {#if ui.ready}
   <div class="shell">
-    {#if app.sidebar.visible}
+    {#if app.sidebar.visible && !ui.focusMode}
       <Sidebar />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="resizer" onpointerdown={resizeSidebar}></div>
-    {:else}
-      <nav>
-        <button title="Mostrar barra lateral" onclick={() => (app.sidebar.visible = true)}><Icon name="sidebar" /></button>
-        <button title="Nueva conversación" onclick={() => store.newTab()}><Icon name="plus" /></button>
-        <button title="Buscar" onclick={() => store.runAction("search")}><Icon name="search" /></button>
-        <button class="bottom" title="Configuración" onclick={() => store.runAction("settings")}><Icon name="settings" /></button>
-      </nav>
+      <div class="resizer" title="Arrastra para redimensionar" onpointerdown={resizeSidebar}></div>
     {/if}
     <main>
+      {#if ui.focusMode}
+        <div class="bar">
+          <span>Concentración</span>
+          <Toast inline />
+          <span class="grow"></span>
+          <button onclick={() => store.runAction("focusMode")}>Salir <kbd>{combo}</kbd></button>
+        </div>
+      {:else if !app.sidebar.visible}
+        <div class="bar">
+          <button class="icon" title="Mostrar barra lateral" aria-label="Mostrar barra lateral" onclick={() => (app.sidebar.visible = true)}><Icon name="sidebar" size={14} /></button>
+          <button class="icon" title="Nueva conversación" aria-label="Nueva conversación" onclick={() => store.newTab()}><Icon name="newChat" size={14} /></button>
+          <button class="icon" title="Buscar" aria-label="Buscar" onclick={() => store.runAction("search")}><Icon name="search" size={14} /></button>
+          <span class="grow"></span>
+          <button class="icon" title="Configuración" aria-label="Configuración" onclick={() => store.runAction("settings")}><Icon name="settings" size={14} /></button>
+        </div>
+      {/if}
       <Workbench />
-      <footer>
-        <span class="ellipsis">{ui.toast}</span>
-        <span class="version">0.1.0-alpha.1</span>
-      </footer>
     </main>
   </div>
-  {#if ui.overlay === "settings"}<Settings />{/if}
-  {#if ui.overlay === "search"}<Search />{/if}
-  <Dialogs />
+  <!-- Se muestran cuando las páginas ya se han sustituido por su captura. -->
+  {#if ui.covered && ui.overlay === "settings"}<Settings />{/if}
+  {#if ui.covered && ui.overlay === "search"}<Search />{/if}
+  {#if ui.covered}<Dialogs />{/if}
   {#if drag.source}
     <div class="ghost ellipsis" style:left="{drag.x + 12}px" style:top="{drag.y + 8}px">{drag.source.label}</div>
   {/if}
 {/if}
 
 <style>
-  .shell { display: flex; height: 100%; }
-  .resizer { width: 4px; flex: none; cursor: col-resize; background: var(--bg-sidebar); }
-  .resizer:hover { background: var(--accent); }
-  nav { display: flex; flex-direction: column; gap: var(--space-1); flex: none; padding: var(--space-1); background: var(--bg-sidebar); }
-  nav .bottom { margin-top: auto; }
+  .shell { display: flex; height: 100%; border-top: var(--line) solid var(--border); }
+  .resizer { position: relative; flex: none; width: 5px; cursor: col-resize; background: var(--bg-app); }
+  .resizer::after { content: ""; position: absolute; inset: 0 0 0 auto; width: var(--line); background: var(--border); transition: background-color var(--fast) var(--ease); }
+  .resizer:hover::after { background: var(--accent); }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  footer { display: flex; justify-content: space-between; gap: var(--space-3); height: 22px; padding: 2px var(--space-2); font-size: var(--size-s); color: var(--text-dim); }
-  .version { flex: none; color: var(--text-faint); }
-  .ghost { position: fixed; z-index: 30; max-width: 220px; padding: var(--space-1) var(--space-2); background: var(--bg-raised); border: 1px solid var(--accent); border-radius: var(--radius); pointer-events: none; }
+  .bar { display: flex; align-items: center; gap: var(--space-2); flex: none; height: var(--control); padding: 0 var(--space-2); font-size: var(--text-s); color: var(--text-faint); border-bottom: var(--line) solid var(--border); }
+  .bar .icon { width: 26px; height: 24px; }
+  .bar button:not(.icon) { height: 22px; font-size: var(--text-s); }
+  .grow { flex: 1; }
+  .ghost { position: fixed; z-index: 30; max-width: 220px; padding: var(--space-1) var(--space-3); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-s); pointer-events: none; }
 </style>

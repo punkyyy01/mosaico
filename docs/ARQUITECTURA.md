@@ -55,6 +55,7 @@ Dependencias en una sola dirección: `ui -> state -> core` y `state -> platform`
   las pedidas y oculta el resto. Es declarativo: no hay secuencias de órdenes que desincronizar.
 - Rust devuelve hechos (título, URL, carga, descargas…) como `view-event`.
 - Las vistas nativas tapan el HTML: bajo un diálogo, la configuración, el buscador o un arrastre
+  se capturan, se ocultan y se pinta la imagen (ver `DISENO.md`).
   se ocultan. Los menús son nativos para no tener que ocultarlas.
 
 ## Hilos

@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "diagnostics",
     "shell_focus",
     "window_action",
+    "views_snapshot",
+    "copy_text",
     "remote_start",
     "remote_stop",
     "remote_status",

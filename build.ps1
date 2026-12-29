@@ -27,7 +27,11 @@ try {
         'check' { Invoke-Step { cargo check --release --features custom-protocol } }
         'build' {
             Invoke-Step { cargo build --release --features custom-protocol }
-            $out = "$PSScriptRoot\release\Mosaico"
+            $version = (Get-Content "$PSScriptRoot\package.json" -Raw | ConvertFrom-Json).version
+            $out = "$PSScriptRoot\release\Mosaico-$version"
+            New-Item -ItemType Directory -Force "$out\licencias" | Out-Null
+            Copy-Item "$PSScriptRoot\docs\TERCEROS.md" $out -Force
+            Copy-Item "$PSScriptRoot\docs\licencias\*" "$out\licencias" -Force
             New-Item -ItemType Directory -Force $out | Out-Null
             Copy-Item "$PSScriptRoot\build\release\mosaico.exe" $out -Force
             $loader = Get-ChildItem "$PSScriptRoot\build\release" -Filter WebView2Loader.dll -Recurse |

@@ -24,6 +24,8 @@
     "allow-diagnostics",
     "allow-shell-focus",
     "allow-window-action",
+    "allow-views-snapshot",
+    "allow-copy-text",
     "allow-remote-start",
     "allow-remote-stop",
     "allow-remote-status"

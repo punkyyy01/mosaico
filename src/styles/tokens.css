@@ -1,28 +1,85 @@
-/* Toda la apariencia sale de estas variables: rediseñar = cambiar este archivo y los estilos. */
+/*
+ * Sistema de diseño de Mosaico (ver docs/DISENO.md). Todos los valores visuales salen de aquí.
+ * --bg-app, --text-dim y el borde de ventana se repiten en src-tauri (barra de título).
+ */
 :root {
-  --bg-app: #1a1917;
-  --bg-sidebar: #201f1d;
-  --bg-surface: #262522;
-  --bg-raised: #302e2a;
-  --bg-hover: #3a3833;
-  --text: #e8e4da;
-  --text-dim: #a29d92;
-  --text-faint: #716d65;
-  --accent: #d97757;
-  --accent-text: #1a1917;
-  --danger: #e06c5b;
-  --border: #38352f;
+  color-scheme: dark;
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Fondos y superficies: grises cálidos, de más hundido a más elevado. */
+  --bg-app: #1f1e1c;
+  --bg-surface: #262624;
+  --bg-raised: #30302d;
+  --bg-overlay: #2b2a28;
+  --bg-hover: rgb(255 248 235 / 6%);
+  --bg-active: rgb(255 248 235 / 10%);
+  --scrim: rgb(12 11 10 / 55%);
+
+  /* Texto */
+  --text: #edebe4;
+  --text-dim: #a8a59b;
+  --text-faint: #86837a;
+
+  /* Acento y estados */
+  --accent: #d4795a;
+  --accent-hover: #df876a;
+  --accent-soft: rgb(212 121 90 / 16%);
+  --accent-text: #24120d;
+  --danger: #e57b6b;
+  --danger-soft: rgb(229 123 107 / 14%);
+
+  /* Bordes */
+  --border: rgb(255 248 235 / 8%);
+  --border-strong: rgb(255 248 235 / 15%);
+  --line: 1px;
+
+  /* Tipografía: Inter incluida en la aplicación (OFL). */
+  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
-  --size-s: 11px;
-  --size: 13px;
-  --size-l: 16px;
+  --text-xs: 11px;
+  --text-s: 12px;
+  --text-m: 13px;
+  --text-l: 15px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+  --weight: 400;
+  --weight-medium: 500;
+  --weight-bold: 600;
 
+  /* Espaciado: múltiplos de 4. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 20px;
-  --radius: 6px;
-  --radius-l: 10px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Radios */
+  --radius-s: 4px;
+  --radius: 7px;
+  --radius-l: 12px;
+
+  /* Sombras: solo en elementos flotantes. */
+  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 40%);
+  --shadow-float: 0 4px 16px rgb(0 0 0 / 30%);
+
+  /* Movimiento */
+  --fast: 100ms;
+  --medium: 160ms;
+  --slow: 220ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Dimensiones. --header coincide con PANE_HEADER en core/layout.ts. */
+  --control: 28px;
+  --row: 30px;
+  --header: 40px;
+  --rail: 52px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --medium: 0ms;
+    --slow: 0ms;
+  }
 }

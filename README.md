@@ -1,4 +1,4 @@
-# Mosaico (nombre provisional) — 0.1.0-alpha.1
+# Mosaico (nombre provisional) — 0.2.0-alpha.2
 
 Espacio de trabajo de escritorio para usar varios servicios de IA a la vez (ChatGPT, Codex,
 Claude, Claude Code, Gemini, Perplexity y cualquier URL que añadas), en pestañas y paneles,
@@ -6,7 +6,7 @@ con las interfaces web oficiales y tus propias cuentas. Windows 11 x64.
 
 ## Usar
 
-Ejecuta `release\Mosaico\mosaico.exe`. No necesita servidores ni instalación.
+Ejecuta `release\Mosaico-0.2.0-alpha.2\mosaico.exe`. Cierra antes la versión anterior (también desde la bandeja). No necesita servidores ni instalación.
 `WebView2Loader.dll` debe estar junto al `.exe`. Requiere el runtime **Microsoft Edge WebView2**
 (incluido en Windows 11).
 
@@ -33,13 +33,13 @@ trabajar en esa carpeta desde la web o el móvil.
   (al centro o a un borde de otro panel); intercambiar; expandir y restaurar; cerrar conservando
   las pestañas.
 - **Espacios de trabajo:** opcionales, con nombre, color, icono y distribución propia.
-- **Barra lateral:** ocultable y redimensionable, con servicios, espacios, fijadas, abiertas,
-  recientes y cerradas. Buscador de pestañas, espacios y servicios.
-- **Navegación:** atrás, adelante, recarga, dirección editable, zoom por pestaña, popups de
-  autenticación, descargas, abrir en el navegador predeterminado.
-- **Configuración:** inicio, cierre (salir, bandeja, minimizar), proveedor predeterminado,
-  suspensión, descargas, enlaces externos, servicios propios, atajos, diagnóstico de memoria,
-  borrado de datos y restablecimiento.
+- **Barra lateral:** completa, compacta u oculta; redimensionable. Favoritos, espacios y pestañas
+  sin duplicados; cerradas recientemente y configuración abajo.
+- **Buscar (Ctrl+K):** pestañas, acciones, servicios, espacios y cerradas, solo por títulos y direcciones.
+- **Navegación:** atrás, adelante y recarga en la cabecera, dirección bajo demanda, origen visible,
+  zoom, popups de autenticación, descargas, abrir en el navegador predeterminado.
+- **Modo de concentración:** oculta la barra y las cabeceras.
+- **Configuración:** por categorías, incluido el diagnóstico de memoria y el borrado de datos.
 
 ## Atajos por defecto
 
@@ -47,7 +47,8 @@ trabajar en esa carpeta desde la web o el móvil.
 |---|---|
 | Nueva / cerrar / reabrir pestaña | Ctrl+T / Ctrl+W / Ctrl+Shift+T |
 | Pestaña siguiente / anterior | Ctrl+Tab / Ctrl+Shift+Tab |
-| Buscar · Configuración · Barra lateral | Ctrl+Shift+A · Ctrl+, · Ctrl+Shift+B |
+| Buscar · Configuración · Barra lateral | Ctrl+K · Ctrl+, · Ctrl+Shift+B |
+| Concentración · Ver dirección | Ctrl+Shift+F · Ctrl+L |
 | Dividir a la derecha / abajo | Ctrl+Shift+D / Ctrl+Shift+E |
 | Expandir panel · Panel siguiente | Ctrl+Shift+Enter · F6 |
 | Espacio siguiente / anterior | Ctrl+Shift+AvPág / RePág |
@@ -72,13 +73,17 @@ Usa el toolchain portátil Rust + llvm-mingw (por defecto el de
 npm test
 node tests\e2e.mjs
 node tests\measure.mjs
+node tests\visual.mjs <carpeta>
 ```
 
-`e2e.mjs` abre la aplicación y mueve su ventana durante unos dos minutos.
+`build.ps1 build` deja el ejecutable en `release\Mosaico-<versión>`. `e2e.mjs` y `visual.mjs` abren la
+aplicación con datos aislados y mueven su ventana durante unos minutos.
 
 ## Documentación
 
 - [Arquitectura](docs/ARQUITECTURA.md)
+- [Sistema de diseño](docs/DISENO.md)
+- [Componentes de terceros](docs/TERCEROS.md)
 - [Limitaciones conocidas](docs/LIMITACIONES.md)
 - [Comprobaciones manuales pendientes](docs/PRUEBAS_MANUALES.md)
 - [Resultados de pruebas y rendimiento](docs/RESULTADOS.md)

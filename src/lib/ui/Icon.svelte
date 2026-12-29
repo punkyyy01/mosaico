@@ -1,35 +1,56 @@
-<script lang="ts">
-  let { name, size = 14 }: { name: keyof typeof PATHS; size?: number } = $props();
-</script>
+<script lang="ts" module>
+  // Iconos de Lucide (ISC). Se importan uno a uno para no incluir la biblioteca entera.
+  import back from "@lucide/svelte/icons/arrow-left";
+  import forward from "@lucide/svelte/icons/arrow-right";
+  import check from "@lucide/svelte/icons/check";
+  import chevronDown from "@lucide/svelte/icons/chevron-down";
+  import chevronUp from "@lucide/svelte/icons/chevron-up";
+  import close from "@lucide/svelte/icons/x";
+  import splitRight from "@lucide/svelte/icons/columns-2";
+  import copy from "@lucide/svelte/icons/copy";
+  import performance from "@lucide/svelte/icons/gauge";
+  import external from "@lucide/svelte/icons/external-link";
+  import eye from "@lucide/svelte/icons/eye";
+  import eyeOff from "@lucide/svelte/icons/eye-off";
+  import focus from "@lucide/svelte/icons/maximize";
+  import globe from "@lucide/svelte/icons/globe";
+  import history from "@lucide/svelte/icons/history";
+  import info from "@lucide/svelte/icons/info";
+  import keyboard from "@lucide/svelte/icons/keyboard";
+  import layers from "@lucide/svelte/icons/layers";
+  import lock from "@lucide/svelte/icons/lock";
+  import expand from "@lucide/svelte/icons/maximize-2";
+  import restore from "@lucide/svelte/icons/minimize-2";
+  import moon from "@lucide/svelte/icons/moon";
+  import more from "@lucide/svelte/icons/ellipsis";
+  import navigation from "@lucide/svelte/icons/compass";
+  import newChat from "@lucide/svelte/icons/square-pen";
+  import palette from "@lucide/svelte/icons/palette";
+  import panels from "@lucide/svelte/icons/panels-top-left";
+  import pin from "@lucide/svelte/icons/pin";
+  import plus from "@lucide/svelte/icons/plus";
+  import reload from "@lucide/svelte/icons/rotate-cw";
+  import splitDown from "@lucide/svelte/icons/rows-2";
+  import search from "@lucide/svelte/icons/search";
+  import settings from "@lucide/svelte/icons/settings";
+  import shield from "@lucide/svelte/icons/shield";
+  import sidebar from "@lucide/svelte/icons/panel-left";
+  import sliders from "@lucide/svelte/icons/sliders-horizontal";
+  import star from "@lucide/svelte/icons/star";
+  import audio from "@lucide/svelte/icons/volume-2";
+  import warning from "@lucide/svelte/icons/triangle-alert";
 
-<script module lang="ts">
-  export const PATHS = {
-    plus: "M8 3v10M3 8h10",
-    close: "M4 4l8 8M12 4l-8 8",
-    back: "M10 3L5 8l5 5",
-    forward: "M6 3l5 5-5 5",
-    reload: "M13 8a5 5 0 1 1-1.5-3.5M12 2v3H9",
-    expand: "M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3",
-    restore: "M6 3v3H3M13 6h-3V3M10 13v-3h3M3 10h3v3",
-    splitRight: "M2 3h12v10H2zM8 3v10",
-    splitDown: "M2 3h12v10H2zM2 8h12",
-    external: "M9 3h4v4M13 3L7 9M11 9v4H3V5h4",
-    more: "M3 8h.01M8 8h.01M13 8h.01",
-    search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM11 11l3 3",
-    settings: "M2 4h7M12 4h2M2 12h2M7 12h7M9 2v4M4 10v4",
-    sidebar: "M2 3h12v10H2zM6 3v10",
-    audio: "M3 6v4h3l4 3V3L6 6zM12 6a3 3 0 0 1 0 4",
-    moon: "M12.5 10A5.5 5.5 0 0 1 6 3.5a5.5 5.5 0 1 0 6.500 6.500z",
-    warning: "M8 2l6.500 11.500h-13zM8 6v3.500M8 11.500v.01",
-    pin: "M6 2h4l-.5 4.500 2 2.500h-7l2-2.500zM8 9v5",
-    grip: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
+  const ICONS = {
+    back, forward, check, chevronDown, chevronUp, close, splitRight, copy, performance, external, eye, eyeOff,
+    focus, globe, history, info, keyboard, layers, lock, expand, restore, moon, more, navigation, newChat,
+    palette, panels, pin, plus, reload, splitDown, search, settings, shield, sidebar, sliders, star, audio, warning,
   };
+  export type IconName = keyof typeof ICONS;
 </script>
 
-<svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d={PATHS[name]} />
-</svg>
+<script lang="ts">
+  let { name, size = 16 }: { name: IconName; size?: number } = $props();
+  const Glyph = $derived(ICONS[name]);
+</script>
 
-<style>
-  svg { display: block; flex: none; }
-</style>
+<Glyph {size} strokeWidth={1.75} aria-hidden="true" style="flex:none" />

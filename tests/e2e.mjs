@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.2.0-alpha.2/mosaico.exe");
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e-"));
 const data = join(root, "data");
 const downloads = join(root, "descargas");
@@ -49,7 +49,7 @@ const seed = {
   activeWorkspace: "w1",
   tabs: { t1: { url: base, providerId: "custom-e2e", title: "", pinned: false, zoom: 1 } },
   customProviders: [{ id: "custom-e2e", name: "Local", url: base, color: "#888888" }],
-  settings: { downloadMode: "folder", downloadDir: downloads, defaultProvider: "custom-e2e", remoteFolder: downloads },
+  settings: { downloadMode: "folder", downloadDir: downloads, defaultProvider: "custom-e2e", remoteFolder: downloads, favoriteProviders: ["custom-e2e", "claude-code"] },
 };
 writeFileSync(join(data, "state.json"), JSON.stringify(seed));
 
@@ -97,7 +97,24 @@ const s = (expr) => shell.evaluate(expr);
 const invoke = (cmd, args = {}) => s(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
 const click = (selector, text = "") =>
   s(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>!${JSON.stringify(text)}||e.textContent.includes(${JSON.stringify(text)})||e.title===${JSON.stringify(text)});e?.click();return !!e})()`);
-const tabTitles = () => s(`[...document.querySelectorAll('.tab')].map(t=>t.title)`);
+const tabTitles = () => s(`[...document.querySelectorAll('.tab')].map(t=>t.getAttribute('aria-label'))`);
+const key = (k, code, mods = {}) => s(`document.body.dispatchEvent(new KeyboardEvent('keydown',${JSON.stringify({ key: k, code, bubbles: true, ...mods })}))`);
+const escape = async () => { await key("Escape", "Escape"); await sleep(300); };
+const type = (selector, value) => s(`(()=>{const i=document.querySelector(${JSON.stringify(selector)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+const sections = () => s(`document.querySelectorAll('.workbench section').length`);
+async function palette(label) {
+  await key("k", "KeyK", { ctrlKey: true });
+  await until(() => s(`!!document.querySelector('.palette input')`));
+  await type(".palette input", label);
+  await sleep(200);
+  await click(".palette button", label);
+}
+async function settings(section) {
+  await key(",", "Comma", { ctrlKey: true });
+  await until(() => s(`!!document.querySelector('.screen')`));
+  await click(".screen nav button", section);
+  await sleep(300);
+}
 const state = () => JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
 const rect = (selector, index = 0) =>
   s(`(()=>{const r=document.querySelectorAll(${JSON.stringify(selector)})[${index}].getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`);
@@ -142,11 +159,11 @@ try {
 
   await web.evaluate(`document.querySelector('#blank').click()`);
   check("enlace target=_blank abre una pestaña interna", await until(async () => (await tabTitles()).includes("Otra pagina")));
-  await s(`[...document.querySelectorAll('.tab')].find(t=>t.title==='Otra pagina').querySelector('.x').click()`);
+  await s(`[...document.querySelectorAll('.tab')].find(t=>t.getAttribute('aria-label')==='Otra pagina').querySelector('.x').click()`);
   check("cerrar pestaña", await until(async () => (await tabTitles()).length === 1));
   await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'T',code:'KeyT',ctrlKey:true,shiftKey:true,bubbles:true}))`);
   check("reabrir pestaña cerrada", await until(async () => (await tabTitles()).includes("Otra pagina")), (await tabTitles()).join(" | "));
-  await s(`[...document.querySelectorAll('.tab')].find(t=>t.title==='Prueba Mosaico').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}))`);
+  await s(`[...document.querySelectorAll('.tab')].find(t=>t.getAttribute('aria-label')==='Prueba Mosaico').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}))`);
   await sleep(600);
   web = await local();
 
@@ -158,150 +175,199 @@ try {
   await web.evaluate(`document.querySelector('#file').click()`);
   check("una segunda descarga no sobrescribe", await until(() => existsSync(join(downloads, "prueba (2).txt"))), readdirSync(downloads).join(", "));
 
+  check("copia del estado anterior antes de actualizarlo", await until(() => existsSync(join(data, "state.rev1.json"))));
+
   const active = () => state().workspaces[0];
   await web.send("Page.navigate", { url: base + "otra" });
-  check("historial: se activa Atrás", await until(() => s(`!document.querySelector('.toolbar button[title="Atrás"]').disabled`)));
-  await click('.toolbar button[title="Atrás"]');
+  check("historial: se activa Atrás", await until(() => s(`!document.querySelector('section button[title="Atrás"]').disabled`)));
+  await click('section button[title="Atrás"]');
   check("Atrás vuelve a la página anterior", await until(async () => (await web.evaluate("location.pathname")) === "/"));
   await invoke("view_action", { id: "t1", action: "zoomIn" });
   check("zoom por pestaña guardado", await until(() => state().tabs.t1.zoom > 1.05), String(state().tabs.t1.zoom));
   await invoke("view_action", { id: "t1", action: "zoomReset" });
 
-  await click('.toolbar button[title="Dividir a la derecha"]');
-  check("división en dos paneles", await until(async () => (await s(`document.querySelectorAll('.workbench section').length`)) === 2));
-  await click(".choices button", "Local");
+  check("la cabecera muestra el origen", await s(`document.querySelector('.origin')?.textContent.includes('127.0.0.1')`));
+  await click(".origin");
+  check("la dirección completa se puede ver", await until(() => s(`document.querySelector('section header form input')?.value.startsWith('http://127.0.0.1')`)));
+  await s(`document.querySelector('section header form input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  check("Escape vuelve a la cabecera normal", await until(() => s(`!document.querySelector('section header form')`)));
+
+  await key("D", "KeyD", { ctrlKey: true, shiftKey: true });
+  check("división en dos paneles", await until(async () => (await sections()) === 2));
+  check("el panel nuevo muestra la pantalla de inicio", await until(() => s(`!!document.querySelector('.home h1')`)));
+  await click(".home button.provider", "Local");
   check("segunda sesión independiente en otro panel", await until(async () => (await targets()).filter((t) => t.url === base).length >= 2));
   check("dos páginas visibles a la vez", await until(() => nativeWindows().filter((w) => w.cls === "Static" && w.visible).length === 2));
 
   const before = await rect(".workbench section", 0);
   const splitter = await rect(".splitter", 0);
-  await mouseDrag({ x: splitter.x + 3, y: splitter.y + 200 }, { x: splitter.x + 123, y: splitter.y + 200 });
+  await mouseDrag({ x: splitter.x + 2, y: splitter.y + 200 }, { x: splitter.x + 122, y: splitter.y + 200 });
   const after = await rect(".workbench section", 0);
   check("redimensionar paneles arrastrando", after.w - before.w > 90, `${before.w} -> ${after.w}`);
   check("la proporción se guarda", await until(() => active().root.ratio > 0.55), String(active().root.ratio));
 
-  await click(".workbench section:last-of-type .toolbar button[title='Dividir abajo']");
-  await sleep(400);
-  check("división anidada", (await s(`document.querySelectorAll('.workbench section').length`)) === 3);
-  const source = await rect(".workbench section .tab", 0);
-  const empty = await rect(".workbench section:last-of-type .content", 0);
-  const moved = await s(`document.querySelectorAll('.workbench section .tab')[0].dataset.tab`);
-  await mouseDrag({ x: source.x + 30, y: source.y + 14 }, { x: empty.x + empty.w / 2, y: empty.y + empty.h / 2 });
-  check("mover una pestaña a otro panel arrastrando", await until(() => s(`[...document.querySelectorAll('.workbench section')].at(-1).querySelector('[data-tab="${moved}"]')!==null`)));
+  await key("E", "KeyE", { ctrlKey: true, shiftKey: true });
+  check("división anidada", await until(async () => (await sections()) === 3));
+  await sleep(800);
+  const moved = await s(`document.querySelector('aside [data-drop-tabs] .tab').dataset.tab`);
+  const source = await rect(`[data-tab="${moved}"]`);
+  const empty = await rect(".workbench section:has(.home) .content");
+  await mouseDrag({ x: source.x + 40, y: source.y + 14 }, { x: empty.x + empty.w / 2, y: empty.y + empty.h / 2 });
+  check("mover una pestaña a otro panel arrastrando", await until(() => {
+    const find = (n) => (n.type === "pane" ? [n] : [...find(n.a), ...find(n.b)]);
+    return find(active().root).at(-1).tabs.includes(moved);
+  }));
 
-  await click('.workbench section:last-of-type button[title="Expandir panel"]');
-  await sleep(500);
-  check("expandir panel", (await s(`document.querySelectorAll('.workbench section').length`)) === 1);
-  await click('.workbench section button[title="Restaurar distribución"]');
-  await sleep(500);
-  check("restaurar la distribución", (await s(`document.querySelectorAll('.workbench section').length`)) >= 2);
+  await click('section button[title="Expandir panel"]');
+  check("expandir panel", await until(async () => (await sections()) === 1));
+  await click('section button[title="Restaurar distribución"]');
+  check("restaurar la distribución", await until(async () => (await sections()) >= 2));
 
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'A',code:'KeyA',ctrlKey:true,shiftKey:true,bubbles:true}))`);
-  check("buscador abierto por atajo", await until(() => s(`!!document.querySelector('.backdrop input')`)));
+  await key("k", "KeyK", { ctrlKey: true });
+  check("buscador abierto por atajo", await until(() => s(`!!document.querySelector('.palette input')`)));
   check("las vistas se ocultan bajo un diálogo", await until(() => !nativeWindows().some((w) => w.cls === "Static" && w.visible)));
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}))`);
+  check("bajo el diálogo queda la imagen de la página", await s(`document.querySelector('img.shot')?.naturalWidth>200`));
+  await type(".palette input", "prueba");
+  check("el buscador encuentra la pestaña por título", await until(() => s(`document.querySelector('.palette button .label')?.textContent==='Prueba Mosaico'`)));
+  await escape();
   check("las vistas reaparecen al cerrarlo", await until(() => nativeWindows().some((w) => w.cls === "Static" && w.visible)));
+  check("y se retira la imagen", await until(() => s(`!document.querySelector('img.shot')`)));
 
-  await click("aside button.dim", "Nuevo espacio");
-  await s(`(()=>{const i=document.querySelector('[role=dialog] input');i.value='Universidad';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await palette("Nuevo espacio");
+  await until(() => s(`!!document.querySelector('.box input')`));
+  await sleep(800);
+  check("del buscador a un diálogo se conserva la imagen", await s(`document.querySelector('img.shot')?.naturalWidth>200`));
+  await type(".box input", "Universidad");
   await sleep(200);
-  await click("[role=dialog] button", "Guardar");
+  await click(".box button", "Guardar");
   check("crear espacio de trabajo", await until(() => state().workspaces.length === 2));
-  await click("aside .row", "General");
+  check("aviso de espacio creado", await s(`document.querySelector('.toast')?.textContent.includes('Espacio creado')`));
+  await key("PageUp", "PageUp", { ctrlKey: true, shiftKey: true });
   await sleep(1000);
 
   // Atajo pulsado con el foco en la página web (AcceleratorKeyPressed -> interfaz).
-  const activeIndex = () => s(`[...document.querySelectorAll('.workbench section')].findIndex(x=>x.classList.contains('active'))`);
+  const activeIndex = () => s(`[...document.querySelectorAll('.workbench section')].findIndex(x=>x.classList.contains('current'))`);
   // F6 lleva al panel siguiente al de la página, esté activo el que esté: dos pulsaciones
   // partiendo de paneles distintos deben terminar en el mismo.
   windowCommand("f6");
   await sleep(1000);
   const expected = await activeIndex();
-  const sections = await s(`document.querySelectorAll('.workbench section').length`);
-  await s(`document.querySelectorAll('.workbench section')[${(expected + 1) % sections}].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
+  const total = await sections();
+  await s(`document.querySelectorAll('.workbench section')[${(expected + 1) % total}].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
   await sleep(300);
   const moved2 = (await activeIndex()) !== expected;
   windowCommand("f6");
   check("atajo desde dentro de una página (F6)", moved2 && (await until(async () => (await activeIndex()) === expected, 4000)));
 
-  await invoke("diagnostics");
-  await click("aside .row", "Configuración");
-  await click("section button", "Medir ahora");
-  check("diagnóstico de memoria por proceso", await until(async () => (await s(`document.querySelectorAll('tbody tr').length`)) >= 4));
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}))`);
+  await settings("Rendimiento");
+  await click(".screen button", "Medir ahora");
+  check("diagnóstico de memoria por proceso", await until(async () => (await s(`document.querySelectorAll('.screen tbody tr').length`)) >= 4));
+  await escape();
 
   // Suspensión: una pestaña oculta con borrador no se suspende; sin borrador, sí.
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'t',code:'KeyT',ctrlKey:true,bubbles:true}))`);
+  await key("t", "KeyT", { ctrlKey: true });
   await sleep(1500);
-  const victim = await s(`document.querySelector('.workbench section.active .tab.current').dataset.tab`);
-  const vweb = await connect((await targets()).filter((t) => t.url === base).at(0));
-  vweb.close();
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'t',code:'KeyT',ctrlKey:true,bubbles:true}))`);
+  const victim = await s(`document.querySelector('aside .tab.current').dataset.tab`);
+  await key("t", "KeyT", { ctrlKey: true });
   await sleep(1500);
   await invoke("view_suspend", { id: victim });
   check("suspende una pestaña oculta", await until(() => s(`!!document.querySelector('[data-tab="${victim}"].sleeping')`)));
-  await click(`[data-tab="${victim}"]`);
-  await s(`(()=>{const t=document.querySelector('[data-tab="${victim}"]');t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()`);
+  const activate = (id) => s(`document.querySelector('[data-tab="${id}"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  await activate(victim);
   check("se reanuda al volver", await until(() => s(`!document.querySelector('[data-tab="${victim}"].sleeping')`)));
+  await sleep(800);
   for (const t of (await targets()).filter((t) => t.url === base)) {
     const c = await connect(t);
     await c.evaluate(`document.querySelector('#draft').value='sin enviar'`).catch(() => {});
     c.close();
   }
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'t',code:'KeyT',ctrlKey:true,bubbles:true}))`);
+  await key("t", "KeyT", { ctrlKey: true });
   await sleep(1500);
   await invoke("view_suspend", { id: victim });
   await sleep(1500);
   check("no suspende si hay texto sin enviar", await s(`!document.querySelector('[data-tab="${victim}"].sleeping')`));
 
   // Menú contextual nativo: segunda entrada = Duplicar.
-  const tabCount = () => s(`document.querySelectorAll('.workbench .tab').length`);
+  const tabCount = () => s(`document.querySelectorAll('.tab').length`);
   const beforeMenu = await tabCount();
   await s(`document.querySelector('[data-tab="${victim}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
   await sleep(1000);
   windowCommand("menu2");
   check("menú contextual nativo: duplicar pestaña", await until(async () => (await tabCount()) === beforeMenu + 1, 4000), `${beforeMenu} -> ${await tabCount()}`);
 
+  // Cerrar con aviso para deshacer.
+  const beforeClose = await tabCount();
+  await s(`document.querySelector('[data-tab="${victim}"] .x').click()`);
+  check("cerrar muestra un aviso con Deshacer", await until(() => s(`document.querySelector('.toast button')?.textContent==='Deshacer'`)));
+  await click(".toast button", "Deshacer");
+  check("Deshacer recupera la pestaña", await until(async () => (await tabCount()) === beforeClose));
+  await sleep(1500);
+  const renamed = await s(`document.querySelector('aside .tab.current').dataset.tab`);
+
   // Renombrar: el campo conserva el foco del teclado aunque estuviera en la página.
-  await invoke("view_action", { id: victim, action: "focus" });
-  await s(`document.querySelector('[data-tab="${victim}"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  await invoke("view_action", { id: renamed, action: "focus" });
+  await s(`document.querySelector('[data-tab="${renamed}"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await sleep(800);
   check("renombrar: el campo mantiene el foco", await s(`document.hasFocus() && document.activeElement?.matches('.tab input')`));
   await shell.send("Input.insertText", { text: "Mi tesis" });
   await shell.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  check("nombre personalizado guardado", await until(() => state().tabs[victim].customTitle === "Mi tesis"), String(state().tabs[victim].customTitle));
+  check("nombre personalizado guardado", await until(() => state().tabs[renamed].customTitle === "Mi tesis"), String(state().tabs[renamed].customTitle));
 
-  const strip = await s(`[...document.querySelectorAll('.workbench section')].findIndex(x=>x.querySelectorAll('.tab').length>=2)`);
-  const ids = () => s(`[...document.querySelectorAll('.workbench section')[${strip}].querySelectorAll('.tab')].map(t=>t.dataset.tab)`);
-  // Con la barra desbordada, parte de las pestañas está oculta: activa la segunda y vuelve al inicio.
-  await s(`document.querySelectorAll('.workbench section')[${strip}].querySelectorAll('.tab')[1].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
-  await sleep(600);
-  await s(`document.querySelectorAll('.workbench section')[${strip}].querySelector('.tabs').scrollLeft=0`);
-  await sleep(200);
+  // Lista vertical: subir la segunda pestaña de un grupo por encima de la primera.
+  const group = await s(`[...document.querySelectorAll('aside [data-drop-tabs]')].findIndex(x=>x.querySelectorAll('.tab').length>=2)`);
+  const ids = () => s(`[...document.querySelectorAll('aside [data-drop-tabs]')[${group}].querySelectorAll('.tab')].map(t=>t.dataset.tab)`);
   const order = await ids();
   const first = await rect(`[data-tab="${order[0]}"]`);
   const second = await rect(`[data-tab="${order[1]}"]`);
-  await mouseDrag({ x: second.x + 30, y: second.y + 14 }, { x: first.x + 5, y: first.y + 14 });
+  await mouseDrag({ x: second.x + 40, y: second.y + 14 }, { x: first.x + 40, y: first.y + 5 });
   check("reordenar pestañas arrastrando", (await ids())[0] === order[1], `${order.join()} -> ${(await ids()).join()}`);
-  check("la pestaña activa queda a la vista", await s(`[...document.querySelectorAll('.workbench section')].every(x=>{const t=x.querySelector('.tab.current'),b=x.querySelector('.tabs');if(!t)return true;const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return a.left>=r.left-2&&a.right<=r.right+2})`));
 
-  const uni = await rect("aside [data-drop-workspace]", 1);
+  // Los destinos de otros espacios aparecen durante el arrastre.
   const dragged = (await ids())[0];
-  const from = await rect(`[data-tab="${dragged}"]`);
-  await mouseDrag({ x: from.x + 30, y: from.y + 14 }, { x: uni.x + 40, y: uni.y + uni.h / 2 });
+  const origin = await rect(`[data-tab="${dragged}"]`);
+  const mouse = (type, p, buttons) => shell.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons, clickCount: 1 });
+  await mouse("mouseMoved", { x: origin.x + 40, y: origin.y + 14 }, 0);
+  await mouse("mousePressed", { x: origin.x + 40, y: origin.y + 14 }, 1);
+  await mouse("mouseMoved", { x: origin.x + 60, y: origin.y + 40 }, 1);
+  await until(() => s(`!!document.querySelector('[data-drop-workspace]')`));
+  const uni = await rect("[data-drop-workspace]");
+  const over = { x: uni.x + 40, y: uni.y + uni.h / 2 };
+  await mouse("mouseMoved", over, 1);
+  await mouse("mouseReleased", over, 0);
   check("mover una pestaña a otro espacio arrastrando", await until(() => JSON.stringify(state().workspaces[1].root).includes(dragged)));
 
-  await click("aside .row", "Configuración");
-  await s(`(()=>{const [n,u]=document.querySelectorAll('form.line input[type=text]');for(const [e,v] of [[n,'Mi servicio'],[u,'example.com']]){e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
-  await sleep(200);
-  await click("form.line button", "Añadir");
-  check("añadir un servicio por URL", await until(() => state().customProviders.some((p) => p.url === "https://example.com/")));
-  await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}))`);
-  check("el servicio aparece en la barra lateral", await until(() => s(`document.querySelector('aside').textContent.includes('Mi servicio')`)));
+  await palette("Usar pestañas horizontales");
+  check("pestañas horizontales", await until(() => s(`!!document.querySelector('section .tabstrip .tab') && !document.querySelector('aside .tab')`)));
+  check("la pestaña activa queda a la vista", await until(() => s(`[...document.querySelectorAll('.tabstrip')].every(b=>{const t=b.querySelector('.tab.current');if(!t)return true;const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return a.left>=r.left-2&&a.right<=r.right+2})`)));
+  await palette("Usar pestañas verticales");
+  check("volver a pestañas verticales", await until(() => s(`!!document.querySelector('aside .tab')`)));
 
-  await click('aside button[title="Ocultar barra lateral"]');
+  await settings("Proveedores");
+  await type(".screen form.edit input[placeholder=Nombre]", "Mi servicio");
+  await type(".screen form.edit input[placeholder^=https]", "example.com");
+  await sleep(200);
+  await click(".screen form.edit button", "Añadir");
+  check("añadir un servicio por URL", await until(() => state().customProviders.some((p) => p.url === "https://example.com/")));
+  await escape();
+  check("Configuración avisa al guardar", await s(`document.querySelector('.toast')?.textContent.includes('guardada')`));
+  await key("k", "KeyK", { ctrlKey: true });
+  await until(() => s(`!!document.querySelector('.palette input')`));
+  await type(".palette input", "Mi serv");
+  check("el servicio aparece en el buscador", await until(() => s(`document.querySelector('.palette').textContent.includes('Mi servicio')`)));
+  await escape();
+
+  await click('aside button[aria-label="Contraer barra lateral"]');
+  check("barra lateral compacta", await until(async () => (await rect("aside")).w < 60));
+  await click('aside button[aria-label="Contraer barra lateral"]');
+  check("barra lateral ampliada", await until(async () => (await rect("aside")).w > 200));
+  await key("F", "KeyF", { ctrlKey: true, shiftKey: true });
+  check("modo de concentración", await until(() => s(`!document.querySelector('aside') && !document.querySelector('section header')`)));
+  await key("F", "KeyF", { ctrlKey: true, shiftKey: true });
+  check("salir del modo de concentración", await until(() => s(`!!document.querySelector('aside') && !!document.querySelector('section header')`)));
+
+  await click('button[aria-label="Ocultar barra lateral"]');
   check("ocultar la barra lateral", await until(() => s(`!document.querySelector('aside')`)));
-  await click('nav button[title="Mostrar barra lateral"]');
+  await click('button[aria-label="Mostrar barra lateral"]');
   check("volver a mostrarla", await until(() => s(`!!document.querySelector('aside')`)));
 
   const shown = () => nativeWindows().filter((w) => w.cls === "Static" && w.visible).length;
@@ -314,15 +380,15 @@ try {
 
   await invoke("window_action", { action: "tray" });
   check("ocultar en la bandeja", await until(() => !windowCommand("visible").includes("True")));
-  spawn(EXE, [], { env: { ...process.env, MOSAICO_DATA_DIR: data }, stdio: "ignore" });
-  check("una segunda ejecución muestra la ventana existente", await until(() => windowCommand("visible").includes("True")));
+  // La instancia única se desactiva con datos aislados (no debe tocar la app en uso): se revisa a mano.
+  windowCommand("restore");
 
   // Cierre inesperado: se mata el proceso y se vuelve a abrir.
   await sleep(1000);
   const saved = state();
   await kill();
   await launch();
-  const tabsAfter = await s(`document.querySelectorAll('.workbench .tab').length`);
+  const tabsAfter = await s(`document.querySelectorAll('.tab').length`);
   check("recupera la sesión tras un cierre forzado", tabsAfter > 0 && state().workspaces.length === saved.workspaces.length, `${tabsAfter} pestañas`);
   web = await local();
   await until(() => web.evaluate("location.protocol==='http:' && document.readyState==='complete'"));
@@ -331,9 +397,10 @@ try {
   check("IndexedDB persistente", await web.evaluate(`new Promise(r=>{const o=indexedDB.open('db',1);o.onsuccess=()=>{const q=o.result.transaction('s').objectStore('s').get('k');q.onsuccess=()=>r(q.result==='idb-ok')}})`));
 
   // Borrado de datos.
-  await click("aside .row", "Configuración");
-  await click("section button", "Borrar datos de navegación");
-  await click("[role=dialog] button", "Borrar datos");
+  await settings("Privacidad");
+  await click(".screen button", "Borrar…");
+  await until(() => s(`!!document.querySelector('.box')`));
+  await click(".box button", "Borrar datos");
   await sleep(2500);
   await s(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}))`);
   await sleep(1500);
@@ -356,13 +423,13 @@ try {
   await kill();
   writeFileSync(join(data, "state.json"), '{"version":1,');
   await launch();
-  check("estado dañado: recupera la copia", await s(`document.querySelectorAll('.workbench .tab').length>0`));
+  check("estado dañado: recupera la copia", await s(`document.querySelectorAll('.tab').length>0`));
 
   // Claude Code en este PC.
   const urls = () => Object.values(state().tabs).map((t) => t.url);
-  await click("button", "Claude Code");
+  await click('button[aria-label="Claude Code"]');
   check("Claude Code abre la sesión del PC", await until(() => urls().includes("https://claude.ai/code/session_01E2E")), urls().join(" "));
-  await click("button", "Claude Code");
+  await click('button[aria-label="Claude Code"]');
   check("la segunda pestaña abre una sesión nueva en el PC", await until(() => urls().includes("https://claude.ai/code?environment=env_01E2E")), urls().join(" "));
   check("el servidor Remote Control está en marcha", fakeRunning() === "1", fakeRunning());
 

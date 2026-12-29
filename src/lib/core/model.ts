@@ -4,6 +4,8 @@ import { defaultShortcuts } from "./shortcuts";
 import type { AppState, Direction, Node, Pane, Settings, Split, Tab, Workspace } from "./types";
 
 export const MAX_CLOSED = 25;
+export const REVISION = 2;
+export const SIDEBAR = { min: 208, max: 420, initial: 260 };
 export const WORKSPACE_COLORS = ["#d97757", "#5b8def", "#3fae8c", "#b58ad9", "#d9b257", "#d96a8b", "#8b8f98"];
 export const WORKSPACE_ICONS = ["◆", "●", "▲", "■", "★", "✦", "⌘", "✎", "⚙", "♫", "☕", "⚑"];
 
@@ -25,6 +27,11 @@ export function defaultSettings(): Settings {
     externalLinks: "tab",
     remoteControl: true,
     remoteFolder: null,
+    tabLayout: "vertical",
+    tabGrouping: "pane",
+    providerOrder: [],
+    hiddenProviders: [],
+    favoriteProviders: ["chatgpt", "claude", "claude-code", "gemini"],
     shortcuts: defaultShortcuts(),
   };
 }
@@ -42,13 +49,14 @@ export function createState(): AppState {
   const general = newWorkspace("General");
   return {
     version: 1,
+    revision: REVISION,
     workspaces: [general],
     activeWorkspace: general.id,
     tabs: {},
     closed: [],
     customProviders: [],
     settings: defaultSettings(),
-    sidebar: { visible: true, width: 232 },
+    sidebar: { visible: true, width: SIDEBAR.initial, compact: false },
   };
 }
 
@@ -329,6 +337,16 @@ export function moveTabToWorkspace(s: AppState, tabId: string, workspaceId: stri
   moveTab(s, tabId, activePane(target).id);
 }
 
+/** Cierra las demás pestañas no fijadas del mismo panel y devuelve sus ids. */
+export function closeOthers(s: AppState, tabId: string): string[] {
+  const found = locateTab(s, tabId);
+  if (!found) return [];
+  const ids = found.pane.tabs.filter((id) => id !== tabId && !s.tabs[id].pinned);
+  ids.forEach((id) => closeTab(s, id));
+  activateTab(s, tabId);
+  return ids;
+}
+
 /** Arranque "en limpio": conserva espacios y pestañas fijadas. */
 export function startFresh(s: AppState) {
   for (const workspace of s.workspaces) {
@@ -446,11 +464,17 @@ export function restoreState(raw: unknown): AppState {
     }
     const known = [...BUILTIN_PROVIDERS, ...s.customProviders].some((p) => p.id === s.settings.defaultProvider);
     if (!known) s.settings.defaultProvider = "chatgpt";
+    if (s.settings.tabLayout !== "horizontal") s.settings.tabLayout = "vertical";
+    if (s.settings.tabGrouping !== "provider") s.settings.tabGrouping = "pane";
+    // Desde 0.1: el buscador pasa a Ctrl+K si seguía con el atajo anterior.
+    const before = Number(raw.revision ?? 1);
+    if (before < 2 && s.settings.shortcuts.search === "Ctrl+Shift+A") s.settings.shortcuts.search = "Ctrl+K";
   }
   if (isObject(raw.sidebar)) {
     s.sidebar.visible = raw.sidebar.visible !== false;
+    s.sidebar.compact = raw.sidebar.compact === true;
     const width = Number(raw.sidebar.width);
-    if (width >= 180 && width <= 420) s.sidebar.width = width;
+    if (width > 0) s.sidebar.width = Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, width));
   }
   return s;
 }

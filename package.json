@@ -1,6 +1,6 @@
 {
   "name": "mosaico",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,9 @@
     "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "@lucide/svelte": "^1.96.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    CreateCoreWebView2ControllerCompletedHandler, ExecuteScriptCompletedHandler,
+    CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler, ExecuteScriptCompletedHandler,
     TrySuspendCompletedHandler,
 };
 use windows::Win32::Foundation::{HWND, RECT};
@@ -458,6 +458,44 @@ fn try_suspend(id: &str, wv: &ICoreWebView2) {
     }));
     unsafe {
         let _ = wv3.TrySuspend(&handler);
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct Shot {
+    pub id: String,
+    /// Imagen JPEG en data URL. Vive solo en memoria de la interfaz propia.
+    pub image: String,
+}
+
+/// Captura las vistas visibles para pintarlas detrás de un diálogo o durante un arrastre:
+/// las páginas son ventanas nativas y taparían cualquier elemento de la interfaz.
+/// Usa el protocolo de DevTools con `fromSurface: false`: `CapturePreview` espera un
+/// fotograma nuevo y tardaba 1,5 s en páginas reales. No ejecuta nada dentro de la página.
+pub fn snapshot(sender: std::sync::mpsc::Sender<Shot>) {
+    let ids: Vec<String> = with(|m| {
+        m.views.iter().filter(|(_, v)| v.visible && v.controller.is_some()).map(|(id, _)| id.clone()).collect()
+    })
+    .unwrap_or_default();
+    for id in ids {
+        let Some(wv) = webview(&id) else { continue };
+        let sender = sender.clone();
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+            if result.is_ok() {
+                let data = serde_json::from_str::<serde_json::Value>(&json).ok();
+                if let Some(data) = data.as_ref().and_then(|v| v["data"].as_str()) {
+                    let _ = sender.send(Shot { id, image: format!("data:image/jpeg;base64,{data}") });
+                }
+            }
+            Ok(())
+        }));
+        unsafe {
+            let _ = wv.CallDevToolsProtocolMethod(
+                w!("Page.captureScreenshot"),
+                w!(r#"{"format":"jpeg","quality":80,"fromSurface":false}"#),
+                &handler,
+            );
+        }
     }
 }
 

@@ -105,3 +105,24 @@ pub fn remote_stop(app: AppHandle) {
 pub fn remote_status() -> RemoteState {
     remote::state()
 }
+
+#[tauri::command]
+pub async fn views_snapshot(app: AppHandle) -> Vec<browser::Shot> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    if app.run_on_main_thread(move || browser::snapshot(sender)).is_err() {
+        return Vec::new();
+    }
+    // El canal se cierra cuando terminan todas las capturas; el plazo evita esperas largas.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+    let mut shots = Vec::new();
+    while let Ok(shot) = receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+        shots.push(shot);
+    }
+    shots
+}
+
+#[tauri::command]
+pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    let owner = app.get_webview_window("main").ok_or("sin ventana")?.hwnd().map_err(|e| e.to_string())?;
+    browser::native::copy_text(owner, &text)
+}

@@ -37,6 +37,19 @@ pub fn load(dir: &Path) -> Loaded {
     }
 }
 
+/// Antes de la primera escritura con una revisión mayor guarda el archivo tal como estaba.
+fn preserve_before_upgrade(dir: &Path, previous: &str, next: &serde_json::Value) -> io::Result<()> {
+    let revision = |v: &serde_json::Value| v.get("revision").and_then(|r| r.as_u64()).unwrap_or(1);
+    let old: serde_json::Value = serde_json::from_str(previous).unwrap_or_default();
+    if old.get("version").is_some() && revision(&old) < revision(next) {
+        let copy = dir.join(format!("state.rev{}.json", revision(&old)));
+        if !copy.exists() {
+            fs::write(copy, previous)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn save(dir: &Path, data: &str) -> io::Result<()> {
     let invalid = |m: &str| io::Error::new(io::ErrorKind::InvalidData, m.to_string());
     if data.len() > MAX_BYTES {
@@ -54,7 +67,8 @@ pub fn save(dir: &Path, data: &str) -> io::Result<()> {
         file.sync_all()?;
     }
     let main = dir.join(FILE);
-    if read_valid(&main).is_some() {
+    if let Some(previous) = read_valid(&main) {
+        preserve_before_upgrade(dir, &previous, &value)?;
         fs::copy(&main, dir.join(BACKUP))?;
     }
     fs::rename(&temp, &main)
@@ -96,6 +110,17 @@ mod tests {
         // Guardar de nuevo no sustituye la copia buena por el archivo dañado.
         save(&d, r#"{"a":3}"#).unwrap();
         assert_eq!(load(&d).source, "main");
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn keeps_a_copy_before_a_newer_revision() {
+        let d = temp_dir("upgrade");
+        save(&d, r#"{"version":1,"a":1}"#).unwrap();
+        save(&d, r#"{"version":1,"revision":2}"#).unwrap();
+        save(&d, r#"{"version":1,"revision":2,"a":3}"#).unwrap();
+        save(&d, r#"{"version":1,"revision":2,"a":4}"#).unwrap();
+        assert_eq!(fs::read_to_string(d.join("state.rev1.json")).unwrap(), r#"{"version":1,"a":1}"#);
         fs::remove_dir_all(d).unwrap();
     }
 

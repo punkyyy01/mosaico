@@ -1,11 +1,11 @@
 // Arrastre con puntero para pestañas, paneles y espacios. Mientras dura, las vistas web
-// se ocultan (son ventanas nativas y taparían el destino).
+// se sustituyen por su captura (son ventanas nativas y taparían el destino).
 import * as model from "../core/model";
 import { dropZone, type DropZone } from "../core/layout";
 import * as store from "../state/store.svelte";
 import { app, ui } from "../state/store.svelte";
 
-export type Source = { kind: "tab" | "pane" | "workspace"; id: string; label: string };
+export type Source = { kind: "tab" | "pane"; id: string; label: string };
 
 type Target =
   | { kind: "tabs"; paneId: string; index: number }
@@ -25,20 +25,23 @@ function findTarget(x: number, y: number, source: Source): Target {
   const hit = (selector: string) => element?.closest<HTMLElement>(selector) ?? null;
 
   const workspace = hit("[data-drop-workspace]");
-  if (workspace) return { kind: "workspace", id: workspace.dataset.dropWorkspace! };
-  if (source.kind === "workspace") return null;
+  if (workspace) return source.kind === "tab" ? { kind: "workspace", id: workspace.dataset.dropWorkspace! } : null;
 
   if (source.kind === "tab") {
-    const strip = hit("[data-drop-tabs]");
-    if (strip) {
-      const paneId = strip.dataset.dropTabs!;
-      const tabs = [...strip.querySelectorAll<HTMLElement>("[data-tab]")];
-      let index = tabs.findIndex((t) => {
+    const list = hit("[data-drop-tabs]");
+    if (list) {
+      const paneId = list.dataset.dropTabs!;
+      const pane = model.locatePane(app, paneId)?.pane;
+      if (!pane) return null;
+      const vertical = list.dataset.axis === "y";
+      // La lista puede agrupar de otra forma: la posición se toma de la pestaña señalada.
+      const tabs = [...list.querySelectorAll<HTMLElement>("[data-tab]")];
+      const next = tabs.find((t) => {
         const r = t.getBoundingClientRect();
-        return x < r.left + r.width / 2;
+        return vertical ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
       });
-      if (index < 0) index = tabs.length;
-      return { kind: "tabs", paneId, index };
+      const index = next ? pane.tabs.indexOf(next.dataset.tab!) : -1;
+      return { kind: "tabs", paneId, index: index < 0 ? pane.tabs.length : index };
     }
   }
   const pane = hit("[data-drop-pane]");
@@ -50,12 +53,6 @@ function findTarget(x: number, y: number, source: Source): Target {
 
 function drop(source: Source, target: Target) {
   if (!target) return;
-  if (source.kind === "workspace") {
-    if (target.kind === "workspace") {
-      model.moveWorkspace(app, source.id, app.workspaces.findIndex((w) => w.id === target.id));
-    }
-    return;
-  }
   if (source.kind === "pane") {
     if (target.kind === "pane") model.swapPanes(app, source.id, target.paneId);
     return;

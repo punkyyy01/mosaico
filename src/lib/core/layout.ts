@@ -22,7 +22,9 @@ export interface SplitterBox {
 }
 
 export const MIN_PANE = { width: 280, height: 190 };
-export const GAP = 6;
+export const GAP = 5;
+/** Alto de la cabecera de cada panel; coincide con --header. */
+export const PANE_HEADER = 40;
 
 export function minSize(node: Node): { width: number; height: number } {
   if (node.type === "pane") return MIN_PANE;

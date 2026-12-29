@@ -2,11 +2,18 @@
 
 Nada de esta lista está verificado: necesita tus cuentas, tu hardware o ratón y teclado reales.
 
+## Nuevo en 0.2
+- [ ] Al abrir 0.2 siguen tus pestañas, espacios y sesiones iniciadas.
+- [ ] Buscador y configuración sobre conversaciones reales: que la imagen de fondo aparezca y no tarde.
+- [ ] «Copiar enlace» (no se probó para no tocar tu portapapeles).
+- [ ] Abrir Mosaico dos veces: la segunda debe mostrar la ventana existente.
+- [ ] Ventana maximizada y con el ratón: barra compacta arrastrando su borde.
+
 ## Imprescindibles
 - [ ] Iniciar sesión en ChatGPT, Claude, Gemini y Perplexity (probar «Continuar con Google»,
       Microsoft y Apple) y comprobar que la sesión sigue tras reiniciar la aplicación.
-- [ ] **Claude Code Remote Control:** `/remote-control` en local, abrirlo en Mosaico, enviar una
-      orden, aprobar un permiso, y repetir con dos sesiones a la vez.
+- [ ] **Claude Code Remote Control:** abrirlo, enviar una orden, aprobar un permiso y repetir con
+      dos sesiones a la vez.
 - [ ] Codex: abrirlo y lanzar una tarea.
 - [ ] Subir un archivo con el selector, arrastrando desde el Explorador, y pegar una imagen.
 - [ ] Copiar y pegar texto; menú contextual de la página; corrector.
@@ -15,7 +22,7 @@ Nada de esta lista está verificado: necesita tus cuentas, tu hardware o ratón 
 - [ ] Cada atajo con el foco **dentro** de una conversación (solo F6 se ha probado así).
 - [ ] Que ningún atajo pise uno que uses en ChatGPT, Claude o Codex.
 - [ ] Menús de pestaña, panel y espacio: cada entrada (solo «Duplicar» se ha probado).
-- [ ] Arrastrar con el ratón: pestañas, paneles (asa ⠿), espacios y divisores.
+- [ ] Arrastrar con el ratón: pestañas, paneles (por el título de la cabecera), espacios y divisores.
 - [ ] Zoom con Ctrl+rueda.
 
 ## Multimedia y sistema

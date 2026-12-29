@@ -71,15 +71,23 @@ export interface Settings {
   remoteControl: boolean;
   /** null = %USERPROFILE%\\dev\\remoto. */
   remoteFolder: string | null;
+  tabLayout: "vertical" | "horizontal";
+  tabGrouping: "pane" | "provider";
+  /** Orden elegido; los que no aparecen van al final. */
+  providerOrder: string[];
+  hiddenProviders: string[];
+  favoriteProviders: string[];
 }
 
 export interface AppState {
   version: 1;
+  /** Revisión del contenido dentro del formato 1 (2 = Mosaico 0.2). */
+  revision: number;
   workspaces: Workspace[];
   activeWorkspace: string;
   tabs: Record<string, Tab>;
   closed: ClosedTab[];
   customProviders: Provider[];
   settings: Settings;
-  sidebar: { visible: boolean; width: number };
+  sidebar: { visible: boolean; width: number; compact: boolean };
 }
