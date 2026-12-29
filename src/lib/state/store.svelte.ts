@@ -21,6 +21,7 @@ export interface TabRuntime {
 export type Dialog =
   | { kind: "confirm"; title: string; message: string; confirm: string; run: () => void }
   | { kind: "workspace"; id: string | null }
+  | { kind: "removeWorkspace"; id: string }
   | null;
 
 export const app: AppState = $state(model.createState());
@@ -463,18 +464,53 @@ export function move(source: model.Source, destination: model.Destination, revea
   return true;
 }
 
-export function removeWorkspace(id: string) {
-  const workspace = app.workspaces.find((w) => w.id === id);
+/** Envía una conversación, panel o mosaico a otro espacio sin cerrarlo ni cambiar de vista. */
+export function sendToWorkspace(source: model.Source, workspaceId: string) {
+  const target = app.workspaces.find((w) => w.id === workspaceId);
+  if (target && move(source, { kind: "list", workspaceId }, false)) {
+    toast(`Movido a «${target.name}»`, { label: "Ir", run: () => switchWorkspace(workspaceId) });
+  }
+}
+
+export const conversationCount = (workspaceId: string) =>
+  app.workspaces.find((w) => w.id === workspaceId)?.tabs.reduce((n, t) => n + model.conversationsOf(t.root).length, 0) ?? 0;
+
+const plural = (n: number) => (n === 1 ? "1 conversación" : `${n} conversaciones`);
+
+export function closeUnpinned(workspaceId: string) {
+  const workspace = app.workspaces.find((w) => w.id === workspaceId);
   if (!workspace) return;
-  if (app.workspaces.length === 1) return toast("Debe existir al menos un espacio.");
-  const count = workspace.tabs.reduce((n, t) => n + model.conversationsOf(t.root).length, 0);
+  const ids = workspace.tabs.filter((t) => !t.pinned).flatMap((t) => model.conversationsOf(t.root));
+  if (!ids.length) return toast("No hay conversaciones sin fijar.");
+  const lost = ids.length > model.MAX_CLOSED ? ` Solo se podrán recuperar las últimas ${model.MAX_CLOSED} entradas.` : "";
   ui.dialog = {
     kind: "confirm",
-    title: `Eliminar «${workspace.name}»`,
-    message: count ? `Se cerrarán sus ${count} conversaciones (podrás recuperarlas entre las cerradas).` : "El espacio está vacío.",
-    confirm: "Eliminar",
-    run: () => model.removeWorkspace(app, id).forEach(discardView),
+    title: `Cerrar ${plural(ids.length)} de «${workspace.name}»`,
+    message: `Las fijadas se conservan.${lost}`,
+    confirm: "Cerrar",
+    run: () =>
+      guardDownloads(ids, () => {
+        model.closeUnpinned(app, workspaceId).forEach(discardView);
+        focusActiveView();
+      }, false),
   };
+}
+
+export function removeWorkspace(id: string) {
+  if (!app.workspaces.some((w) => w.id === id)) return;
+  if (app.workspaces.length === 1) return toast("Debe existir al menos un espacio.");
+  ui.dialog = { kind: "removeWorkspace", id };
+}
+
+/** Con `moveTo` traslada el contenido; sin él lo cierra (avisando si hay descargas). */
+export function deleteWorkspace(id: string, moveTo?: string) {
+  const ids = app.workspaces.find((w) => w.id === id)?.tabs.flatMap((t) => model.conversationsOf(t.root)) ?? [];
+  const run = () => {
+    model.deleteWorkspace(app, id, moveTo).forEach(discardView);
+    focusActiveView();
+  };
+  if (moveTo) run();
+  else guardDownloads(ids, run, false);
 }
 
 // ---------- Ajustes y datos ----------

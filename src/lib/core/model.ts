@@ -842,6 +842,28 @@ export function removeWorkspace(s: AppState, id: string): string[] {
   return ids;
 }
 
+/** Cierra las pestañas principales sin fijar. Devuelve los ids de sus conversaciones. */
+export function closeUnpinned(s: AppState, workspaceId: string): string[] {
+  const workspace = s.workspaces.find((w) => w.id === workspaceId);
+  if (!workspace) return [];
+  return workspace.tabs.filter((t) => !t.pinned).map((t) => t.id).flatMap((id) => closeMain(s, id));
+}
+
+/**
+ * Elimina un espacio. Con `moveTo` su contenido pasa antes a ese espacio sin cerrarse; sin
+ * él se cierra. Devuelve los ids de las conversaciones cerradas.
+ */
+export function deleteWorkspace(s: AppState, id: string, moveTo?: string): string[] {
+  const workspace = s.workspaces.find((w) => w.id === id);
+  if (!workspace || s.workspaces.length === 1) return [];
+  if (moveTo !== undefined) {
+    if (moveTo === id || !s.workspaces.some((w) => w.id === moveTo)) return [];
+    for (const main of [...workspace.tabs]) move(s, { kind: "main", id: main.id }, { kind: "list", workspaceId: moveTo });
+    if (s.activeWorkspace === id) s.activeWorkspace = moveTo;
+  }
+  return removeWorkspace(s, id);
+}
+
 /** Arranque «en limpio»: conserva los espacios y las pestañas fijadas. */
 export function startFresh(s: AppState) {
   for (const workspace of s.workspaces) {

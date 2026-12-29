@@ -5,7 +5,9 @@ import { computeLayout, dropZone, outerZone, type Rect } from "../core/layout";
 import * as store from "../state/store.svelte";
 import { app, ui } from "../state/store.svelte";
 
-export type Source = model.Source & { label: string };
+/** Contenido (conversación, panel o mosaico) o un espacio que se está reordenando. */
+export type Source = (model.Source | { kind: "workspace"; id: string }) & { label: string };
+type Content = model.Source & { label: string };
 
 export interface Target {
   /** Lo que va a pasar, en palabras. */
@@ -37,10 +39,10 @@ function wantPeek(mainId: string | null) {
   if (mainId && mainId !== store.visibleMain()?.id) peekTimer = setTimeout(() => (ui.peek = mainId), PEEK_DELAY);
 }
 
-const names = (s: Source) => (s.kind === "main" ? "el mosaico" : s.kind === "pane" ? "el panel" : "la conversación");
+const names = (s: Content) => (s.kind === "main" ? "el mosaico" : s.kind === "pane" ? "el panel" : "la conversación");
 
 /** Destino sobre la superficie o una tira de pestañas: se calcula el resultado real. */
-function plan(source: Source, destination: model.Destination, label: string, mark?: Target["mark"]): Target | null {
+function plan(source: Content, destination: model.Destination, label: string, mark?: Target["mark"]): Target | null {
   const result = store.simulate(source, destination);
   if (!result) return null;
   if (result.tooSmall) return { label: "No cabe aquí", blocked: true, run: () => {} };
@@ -58,7 +60,7 @@ function plan(source: Source, destination: model.Destination, label: string, mar
   return { label, mark, run: () => void store.move(source, destination) };
 }
 
-function rowTarget(source: Source, element: HTMLElement, x: number, y: number): Target | null {
+function rowTarget(source: Content, element: HTMLElement, x: number, y: number): Target | null {
   const r = element.getBoundingClientRect();
   const horizontal = element.dataset.axis === "x";
   const at = horizontal ? (x - r.left) / r.width : (y - r.top) / r.height;
@@ -107,12 +109,26 @@ function rowTarget(source: Source, element: HTMLElement, x: number, y: number): 
   };
 }
 
+/** Reordenar espacios: antes o después de la fila sobre la que se está. */
+function orderTarget(id: string, element: HTMLElement | null, y: number): Target | null {
+  const over = element?.dataset.dropWorkspace;
+  if (!over || over === id) return null;
+  const r = element.getBoundingClientRect();
+  const after = y > r.top + r.height / 2;
+  const from = app.workspaces.findIndex((w) => w.id === id);
+  let to = app.workspaces.findIndex((w) => w.id === over) + (after ? 1 : 0);
+  if (from < to) to -= 1;
+  if (to === from) return null;
+  return { label: "Reordenar espacios", mark: { id: over, place: after ? "after" : "before" }, run: () => model.moveWorkspace(app, id, to) };
+}
+
 function findTarget(x: number, y: number, source: Source): Target | null {
   drag.preview = null;
   const element = document.elementFromPoint(x, y);
   const hit = (selector: string) => element?.closest<HTMLElement>(selector) ?? null;
 
   const workspace = hit("[data-drop-workspace]");
+  if (source.kind === "workspace") return orderTarget(source.id, workspace, y);
   if (workspace) {
     wantPeek(null);
     const id = workspace.dataset.dropWorkspace!;
@@ -121,7 +137,7 @@ function findTarget(x: number, y: number, source: Source): Target | null {
     return {
       label: `Mover ${names(source)} a ${target.name}`,
       mark: { id, place: "into" },
-      run: () => void store.move(source, { kind: "list", workspaceId: id }, false),
+      run: () => store.sendToWorkspace(source, id),
     };
   }
 
@@ -209,7 +225,7 @@ export function startDrag(event: PointerEvent, source: Source) {
   const update = () => {
     // Recalcular solo cuando cambia lo que hay bajo el puntero.
     const element = document.elementFromPoint(drag.x, drag.y) as HTMLElement | null;
-    const box = element?.closest("section, [data-drop-main], [data-drop-conv], [data-drop-tabs]")?.getBoundingClientRect();
+    const box = element?.closest("section, [data-drop-main], [data-drop-conv], [data-drop-tabs], [data-drop-workspace]")?.getBoundingClientRect();
     const step = (v: number, from: number, size: number) => Math.floor(((v - from) / Math.max(1, size)) * 40);
     // La posición de la caja distingue filas iguales: sin ella quedaría el destino anterior.
     const next = `${element?.tagName}|${box?.left},${box?.top},${box?.width}|${ui.peek}|${box ? step(drag.x, box.left, box.width) : drag.x >> 2}|${box ? step(drag.y, box.top, box.height) : drag.y >> 2}|${outerZone(ui.area, drag.x, drag.y)}`;

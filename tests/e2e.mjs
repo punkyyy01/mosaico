@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.6/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.7/mosaico.exe");
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e-"));
 const data = join(root, "data");
 const downloads = join(root, "descargas");
@@ -293,7 +293,7 @@ try {
   const beforeMenu = await tabCount();
   await s(`document.querySelector('[data-tab="${victim}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
   await sleep(1000);
-  windowCommand("menu", "-N", "3");
+  windowCommand("menu", "-N", "2");
   check("menú contextual nativo: duplicar pestaña", await until(async () => (await tabCount()) === beforeMenu + 1, 4000), `${beforeMenu} -> ${await tabCount()}`);
 
   // Cerrar con aviso para deshacer.
@@ -322,19 +322,36 @@ try {
   await mouseDrag({ x: second.x + 40, y: second.y + 14 }, { x: first.x + 40, y: first.y + 3 });
   check("reordenar pestañas arrastrando", (await ids())[0] === order[1], `${order.join()} -> ${(await ids()).join()}`);
 
-  // Los destinos de otros espacios aparecen durante el arrastre.
+  // Los demás espacios son destinos permanentes.
   const dragged = (await ids())[0];
   const origin = await rect(`[data-tab="${dragged}"]`);
   const mouse = (type, p, buttons) => shell.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons, clickCount: 1 });
   await mouse("mouseMoved", { x: origin.x + 40, y: origin.y + 14 }, 0);
   await mouse("mousePressed", { x: origin.x + 40, y: origin.y + 14 }, 1);
   await mouse("mouseMoved", { x: origin.x + 60, y: origin.y + 40 }, 1);
-  await until(() => s(`!!document.querySelector('[data-drop-workspace]')`));
-  const uni = await rect("[data-drop-workspace]");
+  await until(() => s(`!!document.querySelector('[data-drop-workspace]:not(.current)')`));
+  const uni = await rect("[data-drop-workspace]:not(.current)");
   const over = { x: uni.x + 40, y: uni.y + uni.h / 2 };
   await mouse("mouseMoved", over, 1);
   await mouse("mouseReleased", over, 0);
   check("mover una pestaña a otro espacio arrastrando", await until(() => JSON.stringify(state().workspaces[1].tabs).includes(dragged)));
+
+  // Eliminar un espacio con contenido ofrece trasladarlo; aquí solo se abre y se cancela.
+  const shot = async (name) => {
+    if (!process.env.MOSAICO_SHOTS) return;
+    mkdirSync(process.env.MOSAICO_SHOTS, { recursive: true });
+    const r = await shell.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(process.env.MOSAICO_SHOTS, `${name}.png`), Buffer.from(r.data, "base64"));
+  };
+  check("selector permanente con todos los espacios", await s(`document.querySelectorAll('aside [data-drop-workspace]').length===${state().workspaces.length}`));
+  await shot("espacios");
+  await settings("Espacios de trabajo");
+  await s(`[...document.querySelectorAll('button.link')].filter(b=>b.textContent==='Eliminar').at(-1).click()`);
+  check("eliminar un espacio con contenido ofrece trasladarlo", await until(() => s(`!!document.querySelector('.box select') && document.querySelector('.box').textContent.includes('Mover y eliminar')`)));
+  await shot("eliminar-espacio");
+  await s(`[...document.querySelectorAll('.box button')].find(b=>b.textContent==='Cancelar').click()`);
+  await s(`document.querySelector('button.back').click()`);
+  await sleep(500);
 
   await palette("Usar pestañas horizontales");
   check("pestañas horizontales", await until(() => s(`!!document.querySelector('.mains .tab') && !document.querySelector('aside .tab')`)));

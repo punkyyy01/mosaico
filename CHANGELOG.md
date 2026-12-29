@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.3.0-alpha.7
+
+- Selector permanente de espacios al pie de la barra lateral: cambiar con un clic, crear, renombrar, reordenar arrastrando y soltar encima conversaciones, paneles o mosaicos.
+- Menús más cortos: solo lo aplicable, un único «Mover a» y las acciones de página agrupadas.
+- X para cerrar la conversación en la cabecera del panel; «Cerrar panel» y «Cerrar mosaico» tienen iconos propios.
+- Cerrar todas las no fijadas de un espacio.
+- Al eliminar un espacio se puede trasladar su contenido a otro o cerrarlo.
+
 ## 0.3.0-alpha.6
 
 - Corregido: abrir un segundo menú (tres puntos o clic derecho) fallaba con «plugin:resources|close not allowed by ACL».

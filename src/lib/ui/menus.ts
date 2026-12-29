@@ -1,7 +1,7 @@
 // Menús nativos: se dibujan por encima de las vistas web sin tener que ocultarlas.
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import * as model from "../core/model";
-import type { MainTab } from "../core/types";
+import type { MainTab, Pane } from "../core/types";
 import * as store from "../state/store.svelte";
 import { app, ui } from "../state/store.svelte";
 
@@ -42,27 +42,53 @@ export function favoriteMenu(providerId: string) {
   ]);
 }
 
-const workspaceTargets = (source: model.Source, own: string): Items[number] => ({
-  text: "Mover a espacio",
-  enabled: app.workspaces.length > 1,
-  items: app.workspaces.filter((w) => w.id !== own).map((w) => ({ text: w.name, action: () => store.move(source, { kind: "list", workspaceId: w.id }, false) })),
-});
+const spaceItems = (source: model.Source, own: string): Items =>
+  app.workspaces
+    .filter((w) => w.id !== own)
+    .map((w) => ({ text: `${w.icon}  ${w.name}`, action: () => store.sendToWorkspace(source, w.id) }));
 
-/** Enlace, recarga y memoria de una conversación. */
-function pageItems(id: string): Items {
+/** Une grupos de destinos en un solo submenú; sin destinos, la entrada no aparece. */
+function moveMenu(...groups: Items[]): Items {
+  const items = groups.filter((g) => g.length).flatMap((g, i) => (i ? [separator, ...g] : g));
+  return items.length ? [{ text: "Mover a", items }] : [];
+}
+
+const paneName = (p: Pane) => (p.active ? short(model.title(app, app.conversations[p.active])) : "panel vacío");
+
+/** A un lateral de otra pestaña principal (formando o ampliando un mosaico). */
+const beside = (source: model.Source, main: MainTab): Items =>
+  otherMains(main).flatMap((t): Items => [
+    { text: `Junto a ${nameOf(t)}`, action: () => store.combine(source, t.id) },
+    ...(model.isMosaic(t) ? [{ text: `Debajo de ${nameOf(t)}`, action: () => store.move(source, { kind: "edge", mainId: t.id, side: "bottom" }) }] : []),
+  ]);
+
+/** Como pestaña dentro de un panel concreto. */
+const asTab = (source: model.Source, panes: Pane[]): Items =>
+  panes.map((p) => ({ text: `Como pestaña con ${paneName(p)}`, action: () => store.move(source, { kind: "tabs", paneId: p.id }) }));
+
+const otherPanes = (main: MainTab) => otherMains(main).flatMap((t) => model.panesOf(t.root).filter((p) => p.active));
+
+/** Acciones poco frecuentes sobre la página, agrupadas. */
+function moreItems(id: string): Items[number] {
   const c = app.conversations[id];
   const state = store.rt(id);
   const shown = store.visibleViews().some((v) => v.id === id);
-  return [
-    { text: "Copiar enlace", action: () => store.copyLink(id) },
-    { text: "Abrir en el navegador", action: () => store.openInBrowser(id) },
-    { text: "Recargar", enabled: state.loaded, action: () => store.tabAction(id, "reload") },
-    { text: "No suspender nunca", checked: c.neverSuspend, action: () => (c.neverSuspend = !c.neverSuspend) },
-    { text: "Liberar memoria", enabled: state.loaded && !shown, action: () => store.unload(id) },
-  ];
+  return {
+    text: "Más",
+    items: [
+      { text: "Copiar enlace", action: () => store.copyLink(id) },
+      { text: "Abrir en el navegador", action: () => store.openInBrowser(id) },
+      ...(state.loaded ? [{ text: "Recargar", action: () => store.tabAction(id, "reload") }] : []),
+      { text: "No suspender nunca", checked: c.neverSuspend, action: () => (c.neverSuspend = !c.neverSuspend) },
+      ...(state.loaded && !shown ? [{ text: "Liberar memoria", action: () => store.unload(id) }] : []),
+      ...(app.closed.length ? [separator, { text: "Recuperar lo último cerrado", action: () => store.reopen() }] : []),
+    ],
+  };
 }
 
 const rename = (id: string) => () => (ui.renaming = id);
+const automaticTitle = (id: string): Items =>
+  app.conversations[id].customTitle ? [{ text: "Usar título automático", action: () => (app.conversations[id].customTitle = null) }] : [];
 
 /** Menú de una conversación: individual o dentro de un mosaico. */
 export function conversationMenu(id: string) {
@@ -80,66 +106,36 @@ export function mainMenu(mainId: string) {
 }
 
 const otherMains = (main: MainTab) => model.locateMain(app, main.id)!.workspace.tabs.filter((t) => t.id !== main.id);
+const closeOthers = (main: MainTab): Items =>
+  otherMains(main).some((t) => !t.pinned) ? [{ text: "Cerrar las demás", action: () => store.closeOtherMains(main.id) }] : [];
 
 function singleItems(main: MainTab, id: string): Items {
-  const c = app.conversations[id];
   const { workspace } = model.locateMain(app, main.id)!;
   const source = { kind: "main", id: main.id } as const;
-  const others = otherMains(main);
-  const mosaics = others.filter(model.isMosaic);
   const split = (side: "right" | "bottom") => () => {
     store.activate(id);
     store.split(model.locate(app, id)!.pane.id, side);
   };
   return [
     { text: "Renombrar", action: rename(id) },
-    ...(c.customTitle ? [{ text: "Usar título automático", action: () => (c.customTitle = null) }] : []),
-    { text: main.pinned ? "Desfijar" : "Fijar", action: () => model.togglePin(app, main.id) },
     { text: "Duplicar", action: () => model.duplicateConversation(app, id) },
-    separator,
-    {
-      text: "Combinar con",
-      enabled: others.length > 0,
-      items: others.map((t) => ({ text: nameOf(t), action: () => store.combine(source, t.id) })),
-    },
-    {
-      text: "Mover a mosaico",
-      enabled: mosaics.length > 0,
-      items: mosaics.map((t) => ({ text: nameOf(t), items: intoMosaic(source, t) })),
-    },
-    workspaceTargets(source, workspace.id),
+    ...moveMenu(spaceItems(source, workspace.id), beside(source, main), asTab(source, otherPanes(main))),
     { text: "Dividir a la derecha", action: split("right") },
     { text: "Dividir abajo", action: split("bottom") },
     separator,
-    ...pageItems(id),
+    { text: main.pinned ? "Desfijar" : "Fijar", action: () => model.togglePin(app, main.id) },
+    ...automaticTitle(id),
+    moreItems(id),
     separator,
-    { text: "Cerrar", action: () => store.closeMain(main.id) },
-    { text: "Cerrar las demás", enabled: others.some((t) => !t.pinned), action: () => store.closeOtherMains(main.id) },
-    { text: "Recuperar lo último cerrado", enabled: app.closed.length > 0, action: () => store.reopen() },
-  ];
-}
-
-/** Destinos dentro de un mosaico: panel nuevo en un lateral o pestaña en uno existente. */
-function intoMosaic(source: model.Source, target: MainTab): Items {
-  const panes = model.panesOf(target.root).filter((p) => p.active);
-  return [
-    { text: "Panel nuevo a la derecha", action: () => store.move(source, { kind: "edge", mainId: target.id, side: "right" }) },
-    { text: "Panel nuevo abajo", action: () => store.move(source, { kind: "edge", mainId: target.id, side: "bottom" }) },
-    separator,
-    ...panes.map((p) => ({
-      text: `En el panel de ${short(model.title(app, app.conversations[p.active!]))}`,
-      action: () => store.move(source, { kind: "tabs", paneId: p.id }),
-    })),
+    { text: "Cerrar conversación", action: () => store.closeMain(main.id) },
+    ...closeOthers(main),
   ];
 }
 
 function memberItems(id: string): Items {
   const { workspace, main, pane } = model.locate(app, id)!;
-  const c = app.conversations[id];
   const source = { kind: "conversation", id } as const;
-  const panes = model.panesOf(main.root).filter((p) => p.id !== pane.id);
-  const mosaics = otherMains(main).filter(model.isMosaic);
-  const singles = otherMains(main).filter((t) => !model.isMosaic(t));
+  const panes = model.panesOf(main.root);
   const divide = (zone: "right" | "bottom") => () => {
     if (pane.tabs.length > 1) store.move(source, { kind: "pane", paneId: pane.id, zone });
     else {
@@ -148,38 +144,23 @@ function memberItems(id: string): Items {
     }
   };
   return [
-    { text: "Activar", action: () => store.activate(id) },
-    {
-      text: main.expandedPane === pane.id ? "Restaurar distribución" : "Ver sola (temporalmente)",
-      enabled: model.panesOf(main.root).length > 1,
-      action: () => { store.activate(id); model.toggleExpand(main, pane.id); },
-    },
-    { text: "Extraer como pestaña independiente", action: () => model.extract(app, id) && store.focusActiveView() },
-    separator,
     { text: "Renombrar", action: rename(id) },
-    ...(c.customTitle ? [{ text: "Usar título automático", action: () => (c.customTitle = null) }] : []),
     { text: "Duplicar", action: () => model.duplicateConversation(app, id) },
-    {
-      text: "Mover a otro panel",
-      enabled: panes.length > 0,
-      items: panes.map((p) => ({
-        text: p.active ? short(model.title(app, app.conversations[p.active])) : "Panel vacío",
-        action: () => store.move(source, { kind: "tabs", paneId: p.id }),
-      })),
-    },
-    {
-      text: "Mover a otro mosaico",
-      enabled: mosaics.length + singles.length > 0,
-      items: [
-        ...mosaics.map((t) => ({ text: nameOf(t), items: intoMosaic(source, t) })),
-        ...singles.map((t) => ({ text: `Combinar con ${nameOf(t)}`, action: () => store.combine(source, t.id) })),
-      ],
-    },
-    workspaceTargets(source, workspace.id),
+    { text: "Separar del mosaico", action: () => model.extract(app, id) && store.focusActiveView() },
+    ...moveMenu(
+      spaceItems(source, workspace.id),
+      asTab(source, panes.filter((p) => p.id !== pane.id)),
+      beside(source, main),
+      asTab(source, otherPanes(main)),
+    ),
     { text: "Dividir a la derecha", action: divide("right") },
     { text: "Dividir abajo", action: divide("bottom") },
     separator,
-    ...pageItems(id),
+    ...(panes.length > 1
+      ? [{ text: main.expandedPane === pane.id ? "Restaurar distribución" : "Ver sola (temporalmente)", action: () => { store.activate(id); model.toggleExpand(main, pane.id); } }]
+      : []),
+    ...automaticTitle(id),
+    moreItems(id),
     separator,
     { text: "Cerrar conversación", action: () => store.closeTab(id) },
   ];
@@ -196,110 +177,107 @@ const PRESETS: [model.Preset, string][] = [
 function mosaicItems(main: MainTab): Items {
   const { workspace } = model.locateMain(app, main.id)!;
   const source = { kind: "main", id: main.id } as const;
-  const others = otherMains(main);
   const count = model.conversationsOf(main.root).length;
   return [
     { text: "Renombrar", action: rename(main.id) },
-    ...(main.name ? [{ text: "Usar nombre automático", action: () => (main.name = null) }] : []),
-    { text: main.pinned ? "Desfijar" : "Fijar", action: () => model.togglePin(app, main.id) },
     { text: "Duplicar", action: () => model.duplicateMain(app, main.id) },
-    separator,
     { text: "Añadir conversación", items: providerItems((id) => store.addToMosaic(main.id, id)) },
+    ...moveMenu(spaceItems(source, workspace.id), beside(source, main)),
     {
-      text: "Combinar con",
-      enabled: others.length > 0,
-      items: others.map((t) => ({ text: nameOf(t), action: () => store.combine(source, t.id) })),
+      text: "Distribución",
+      items: [
+        ...PRESETS.map(([preset, text]) => ({ text, action: () => { store.activateMain(main.id); model.arrange(app, main.id, preset); } })),
+        separator,
+        { text: "Equilibrar tamaños", action: () => model.balance(main.root) },
+      ],
     },
-    {
-      text: "Cambiar distribución",
-      items: PRESETS.map(([preset, text]) => ({ text, action: () => { store.activateMain(main.id); model.arrange(app, main.id, preset); } })),
-    },
-    { text: "Equilibrar tamaños", enabled: count > 1, action: () => model.balance(main.root) },
-    { text: "Desagrupar (no cierra nada)", action: () => model.ungroup(app, main.id) && store.focusActiveView() },
-    workspaceTargets(source, workspace.id),
+    separator,
+    { text: main.pinned ? "Desfijar" : "Fijar", action: () => model.togglePin(app, main.id) },
+    ...(main.name ? [{ text: "Usar nombre automático", action: () => (main.name = null) }] : []),
+    { text: "Separar en pestañas (no cierra nada)", action: () => model.ungroup(app, main.id) && store.focusActiveView() },
     separator,
     { text: `Cerrar mosaico (${count} conversaciones)`, action: () => store.closeMain(main.id) },
-    { text: "Cerrar las demás", enabled: others.some((t) => !t.pinned), action: () => store.closeOtherMains(main.id) },
-    { text: "Recuperar lo último cerrado", enabled: app.closed.length > 0, action: () => store.reopen() },
+    ...closeOthers(main),
   ];
 }
 
 export function paneMenu(paneId: string) {
   const found = model.locatePane(app, paneId);
   if (!found) return;
-  const { main, pane } = found;
+  const { workspace, main, pane } = found;
   const id = pane.active;
   const panes = model.panesOf(main.root);
-  const others = panes.filter((p) => p.id !== paneId);
-  const state = id ? store.rt(id) : null;
-  const loaded = !!state?.loaded;
-  const act = (action: string) => () => id && store.tabAction(id, action);
+  const several = panes.length > 1;
   const source = { kind: "pane", id: paneId } as const;
-  return popup([
-    { text: "Atrás", enabled: !!state?.canBack, action: act("back") },
-    { text: "Adelante", enabled: !!state?.canForward, action: act("forward") },
-    { text: state?.loading ? "Detener" : "Recargar", enabled: !!id, action: act(state?.loading ? "stop" : "reload") },
-    { text: "Ver o editar la dirección", enabled: !!id, action: () => { model.focusPane(app, paneId); store.runAction("showAddress"); } },
-    { text: "Copiar enlace", enabled: !!id, action: () => id && store.copyLink(id) },
-    { text: "Abrir en el navegador", enabled: !!id, action: () => id && store.openInBrowser(id) },
-    {
-      text: "Zoom",
-      enabled: loaded,
+
+  const page = (): Items[number] => {
+    const c = app.conversations[id!];
+    const state = store.rt(id!);
+    const act = (action: string) => () => store.tabAction(id!, action);
+    return {
+      text: "Página",
       items: [
-        { text: "Acercar", action: act("zoomIn") },
-        { text: "Alejar", action: act("zoomOut") },
-        { text: "Restablecer al 100 %", action: act("zoomReset") },
+        ...(state.canBack ? [{ text: "Atrás", action: act("back") }] : []),
+        ...(state.canForward ? [{ text: "Adelante", action: act("forward") }] : []),
+        { text: state.loading ? "Detener" : "Recargar", action: act(state.loading ? "stop" : "reload") },
+        { text: "Ver o editar la dirección", action: () => { model.focusPane(app, paneId); store.runAction("showAddress"); } },
+        { text: "Copiar enlace", action: () => store.copyLink(id!) },
+        { text: "Abrir en el navegador", action: () => store.openInBrowser(id!) },
+        ...(state.loaded
+          ? [
+              separator,
+              { text: "Acercar", action: act("zoomIn") },
+              { text: "Alejar", action: act("zoomOut") },
+              { text: "Zoom al 100 %", action: act("zoomReset") },
+              { text: "Imprimir…", action: act("print") },
+            ]
+          : []),
+        separator,
+        { text: "No suspender nunca", checked: c.neverSuspend, action: () => (c.neverSuspend = !c.neverSuspend) },
       ],
-    },
-    { text: "Imprimir…", enabled: loaded, action: act("print") },
-    separator,
-    { text: "Nueva pestaña en este panel", items: providerItems((p) => store.newTab(p, paneId)) },
+    };
+  };
+
+  const swaps: Items = panes
+    .filter((p) => p.id !== paneId)
+    .map((p) => ({ text: `Intercambiar con ${paneName(p)}`, action: () => store.move(source, { kind: "swap", paneId: p.id }, false) }));
+  const separate: Items =
+    several && id
+      ? [{
+          text: "Pestaña independiente",
+          action: () => {
+            const at = model.locateMain(app, main.id)!;
+            store.move(source, { kind: "list", workspaceId: at.workspace.id, index: at.index + 1 });
+          },
+        }]
+      : [];
+
+  return popup([
+    { text: "Nueva pestaña aquí", items: providerItems((p) => store.newTab(p, paneId)) },
     { text: "Dividir a la derecha", action: () => store.split(paneId, "right") },
     { text: "Dividir abajo", action: () => store.split(paneId, "bottom") },
-    {
-      text: "Intercambiar con",
-      enabled: others.length > 0,
-      items: others.map((p) => ({
-        text: p.active ? short(model.title(app, app.conversations[p.active])) : "Panel vacío",
-        action: () => store.move(source, { kind: "swap", paneId: p.id }, false),
-      })),
-    },
-    {
-      text: "Extraer panel como pestaña independiente",
-      enabled: panes.length > 1 && !!id,
-      action: () => {
-        const at = model.locateMain(app, main.id)!;
-        store.move(source, { kind: "list", workspaceId: at.workspace.id, index: at.index + 1 });
-      },
-    },
-    { text: main.expandedPane ? "Restaurar distribución" : "Expandir panel", enabled: panes.length > 1, action: () => model.toggleExpand(main, paneId) },
-    { text: "Cerrar panel (conserva las conversaciones)", enabled: panes.length > 1, action: () => store.closePane(paneId) },
-    separator,
-    { text: "Cerrar conversación", enabled: !!id, action: () => id && store.closeTab(id) },
+    ...(id ? moveMenu(spaceItems(source, workspace.id), separate, swaps) : moveMenu(swaps)),
+    ...(several ? [{ text: main.expandedPane ? "Restaurar distribución" : "Expandir panel", action: () => model.toggleExpand(main, paneId) }] : []),
+    ...(id ? [page()] : []),
+    ...(id || several ? [separator] : []),
+    ...(id ? [{ text: "Cerrar conversación", action: () => store.closeTab(id) }] : []),
+    ...(several ? [{ text: "Cerrar panel (conserva las conversaciones)", action: () => store.closePane(paneId) }] : []),
   ]);
 }
 
-export function workspaceMenu(id: string) {
+export function workspaceMenu(id: string, inline = false) {
   const index = app.workspaces.findIndex((w) => w.id === id);
-  return popup(workspaceItems(id, index));
-}
-
-function workspaceItems(id: string, index: number): Items {
-  return [
-    { text: "Editar espacio…", action: () => (ui.dialog = { kind: "workspace", id }) },
-    { text: "Subir", enabled: index > 0, action: () => model.moveWorkspace(app, id, index - 1) },
-    { text: "Bajar", enabled: index < app.workspaces.length - 1, action: () => model.moveWorkspace(app, id, index + 1) },
-    { text: "Eliminar…", enabled: app.workspaces.length > 1, action: () => store.removeWorkspace(id) },
-  ];
-}
-
-export function workspaceSwitcher() {
-  const id = app.activeWorkspace;
+  if (index < 0) return;
+  const unpinned = app.workspaces[index].tabs.filter((t) => !t.pinned).reduce((n, t) => n + model.conversationsOf(t.root).length, 0);
+  const several = app.workspaces.length > 1;
   return popup([
-    ...app.workspaces.map((w) => ({ text: `${w.icon}  ${w.name}`, checked: w.id === id, action: () => store.switchWorkspace(w.id) })),
-    separator,
-    { text: "Nuevo espacio…", action: () => (ui.dialog = { kind: "workspace", id: null }) },
-    { text: "Este espacio", items: workspaceItems(id, app.workspaces.findIndex((w) => w.id === id)) },
+    ...(inline ? [{ text: "Renombrar", action: () => (ui.renaming = id) }] : []),
+    { text: "Editar nombre, color e icono…", action: () => (ui.dialog = { kind: "workspace", id }) },
+    ...(index > 0 ? [{ text: "Subir", action: () => model.moveWorkspace(app, id, index - 1) }] : []),
+    ...(index < app.workspaces.length - 1 ? [{ text: "Bajar", action: () => model.moveWorkspace(app, id, index + 1) }] : []),
+    ...(unpinned || several ? [separator] : []),
+    ...(unpinned ? [{ text: `Cerrar las no fijadas (${unpinned})`, action: () => store.closeUnpinned(id) }] : []),
+    ...(several ? [{ text: "Eliminar espacio…", action: () => store.removeWorkspace(id) }] : []),
   ]);
 }
 

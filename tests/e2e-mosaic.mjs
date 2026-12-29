@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.6/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.7/mosaico.exe");
 const SHOTS = process.env.MOSAICO_SHOTS;
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e03-"));
 const data = join(root, "data");

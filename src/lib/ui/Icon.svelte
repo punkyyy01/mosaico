@@ -9,6 +9,8 @@
   import close from "@lucide/svelte/icons/x";
   import splitRight from "@lucide/svelte/icons/columns-2";
   import copy from "@lucide/svelte/icons/copy";
+  import closeAll from "@lucide/svelte/icons/square-x";
+  import merge from "@lucide/svelte/icons/combine";
   import performance from "@lucide/svelte/icons/gauge";
   import external from "@lucide/svelte/icons/external-link";
   import eye from "@lucide/svelte/icons/eye";
@@ -42,7 +44,7 @@
   import warning from "@lucide/svelte/icons/triangle-alert";
 
   const ICONS = {
-    grip, back, forward, check, chevronDown, chevronUp, close, splitRight, copy, performance, external, eye, eyeOff,
+    grip, back, forward, check, chevronDown, chevronUp, close, splitRight, copy, closeAll, merge, performance, external, eye, eyeOff,
     focus, globe, history, info, keyboard, layers, lock, expand, restore, moon, more, navigation, newChat,
     palette, panels, pin, plus, reload, splitDown, search, settings, shield, sidebar, sliders, star, audio, warning,
   };

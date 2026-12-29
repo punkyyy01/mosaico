@@ -100,7 +100,7 @@
           <button class="icon" title="Más acciones" aria-label="Más acciones" onclick={menu}><Icon name="more" size={14} /></button>
         {/if}
         {#if !tabbed?.pinned}
-          <button class="icon x" title={mosaic ? "Cerrar mosaico" : "Cerrar conversación"} aria-label="Cerrar pestaña" onclick={close}><Icon name="close" size={14} /></button>
+          <button class="icon x" title={mosaic ? `Cerrar mosaico (${ids.length} conversaciones)` : "Cerrar conversación"} aria-label="Cerrar pestaña" onclick={close}><Icon name={mosaic ? "closeAll" : "close"} size={14} /></button>
         {/if}
       </span>
     </span>
@@ -118,7 +118,9 @@
   .end { display: flex; align-items: center; flex: none; }
   .actions { display: none; }
   .actions button { width: 22px; height: 22px; }
-  .tab:hover .actions, .tab:focus-within .actions { display: flex; }
+  .tab:hover .actions, .tab:focus-within .actions, .tab.current .actions { display: flex; }
+  .x { color: var(--text-dim); }
+  .x:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
   .tab:hover .pin, .tab:focus-within .pin, .tab:hover .count, .tab:focus-within .count { display: none; }
   .pin, .faint { display: grid; place-items: center; color: var(--text-faint); }
   .pin { width: 22px; }
@@ -142,6 +144,7 @@
   .strip.after::after { right: -1px; }
   .tab.into { background: var(--accent-soft); box-shadow: inset 0 0 0 var(--line) var(--accent); color: var(--text); }
   .strip .end { min-width: 4px; }
-  .strip:not(.current):not(:hover) .actions { display: none; }
-  .strip.current .actions { display: flex; }
+  /* En horizontal la X está siempre a la vista, como en un navegador. */
+  .strip .actions { display: flex; }
+  .strip:not(.current):not(:hover) .x { color: var(--text-faint); }
 </style>

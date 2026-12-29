@@ -423,3 +423,44 @@ describe("Ctrl+Tab", () => {
     expect(m.locate(s, m.activeConversation(s)!)!.pane.id).toBe(pane);
   });
 });
+
+describe("gestión de espacios", () => {
+  const setup = () => {
+    const s = m.createState();
+    const first = ws(s).id;
+    const a = add(s);
+    const b = add(s);
+    m.togglePin(s, mainOf(s, a).id);
+    const other = m.addWorkspace(s, "Otro", "#fff", "●").id;
+    return { s, first, other, a, b };
+  };
+
+  it("eliminar trasladando conserva conversaciones, fijadas e ids", () => {
+    const { s, first, other, a, b } = setup();
+    expect(m.deleteWorkspace(s, first, other)).toEqual([]);
+    expect(s.workspaces.map((w) => w.id)).toEqual([other]);
+    expect(mainOf(s, a).pinned).toBe(true);
+    expect(s.conversations[b]).toBeDefined();
+    expect(s.closed).toHaveLength(0);
+    ok(s);
+  });
+
+  it("eliminar sin destino cierra, y el último espacio o un destino inválido no se tocan", () => {
+    const { s, first, other } = setup();
+    expect(m.deleteWorkspace(s, first, first)).toEqual([]);
+    expect(m.deleteWorkspace(s, first, "no-existe")).toEqual([]);
+    expect(s.workspaces).toHaveLength(2);
+    expect(m.deleteWorkspace(s, first)).toHaveLength(2);
+    expect(m.deleteWorkspace(s, other)).toEqual([]);
+    expect(s.workspaces).toHaveLength(1);
+    ok(s);
+  });
+
+  it("cerrar las no fijadas respeta las fijadas", () => {
+    const { s, first, a, b } = setup();
+    expect(m.closeUnpinned(s, first)).toEqual([b]);
+    expect(s.conversations[a]).toBeDefined();
+    expect(s.closed).toHaveLength(1);
+    ok(s);
+  });
+});

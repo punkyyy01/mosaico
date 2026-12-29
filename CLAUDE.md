@@ -1,7 +1,7 @@
 # Mosaico (nombre provisional)
 
 Gestor de escritorio de servicios de IA web en pestañas y paneles. Tauri 2 + Rust + Svelte 5 +
-WebView2, solo Windows 11 x64. Versión 0.3.0-alpha.6. Responder en español.
+WebView2, solo Windows 11 x64. Versión 0.3.0-alpha.7. Responder en español.
 
 ## Estado y fases
 1. Base funcional — entregada (29-12-2026).

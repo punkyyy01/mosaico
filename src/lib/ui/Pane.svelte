@@ -103,6 +103,7 @@
             class="title"
             data-drop-tabs={pane.id}
             title="{model.title(app, tab)}{single ? '' : ' — arrastra para mover el panel'}"
+            onauxclick={(e) => e.button === 1 && !(main.pinned && single) && store.closeTab(tab.id)}
             onpointerdown={(e) => !(e.target as HTMLElement).closest("input") && startDrag(e, single ? { kind: "conversation", id: tab.id, label: model.title(app, tab) } : { kind: "pane", id: pane.id, label: model.title(app, tab) })}
             oncontextmenu={(e) => { e.preventDefault(); conversationMenu(tab.id); }}
             ondblclick={() => (ui.renaming = tab.id)}
@@ -114,6 +115,9 @@
               <span class="ellipsis">{model.title(app, tab)}</span>
             {/if}
           </div>
+          {#if !(main.pinned && single)}
+            <button class="icon x" title="Cerrar conversación" aria-label="Cerrar conversación" onclick={() => store.closeTab(tab.id)}><Icon name="close" size={13} /></button>
+          {/if}
         {/if}
         {#if tab}
           <button class="icon" title="Nueva pestaña en este panel" aria-label="Nueva pestaña en este panel" onclick={() => providerMenu(pane.id)}><Icon name="plus" size={15} /></button>
@@ -147,7 +151,7 @@
         {/if}
         <button class="icon" title="Opciones del panel" aria-label="Opciones del panel" onclick={() => paneMenu(pane.id)}><Icon name="more" size={15} /></button>
         {#if !single}
-          <button class="icon" title="Cerrar panel (las conversaciones pasan al de al lado)" aria-label="Cerrar panel" onclick={() => store.closePane(pane.id)}><Icon name="close" size={15} /></button>
+          <button class="icon" title="Cerrar panel (las conversaciones pasan al de al lado)" aria-label="Cerrar panel" onclick={() => store.closePane(pane.id)}><Icon name="merge" size={15} /></button>
         {/if}
       {/if}
     </header>
@@ -182,6 +186,8 @@
   .title { display: flex; align-items: center; gap: var(--space-2); flex: 0 1 auto; min-width: 0; height: var(--control); padding: 0 var(--space-1); font-weight: var(--weight-medium); }
   section:not(.current) .title { color: var(--text-dim); }
   .grow { flex: 1; }
+  .icon.x { width: 22px; height: 22px; color: var(--text-faint); }
+  .icon.x:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
   .tabstrip { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 96px; overflow-x: auto; overflow-y: hidden; }
   .tabstrip::-webkit-scrollbar { height: 0; }
   .icon.insert { box-shadow: -2px 0 0 var(--accent); }
