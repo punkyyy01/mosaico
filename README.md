@@ -14,12 +14,16 @@ Al no estar firmado, SmartScreen puede avisar la primera vez.
 
 ## Claude Code Remote Control
 
-1. En tu sesión local de Claude Code (o Claude Desktop) ejecuta `/remote-control`.
-2. En Mosaico abre **Claude Code** e inicia sesión con tu cuenta.
-3. Elige la sesión. Puedes abrir varias pestañas independientes.
+Al abrir **Claude Code**, Mosaico arranca `claude remote-control` y carga directamente una sesión que se
+ejecuta en este PC. Las pestañas siguientes abren sesiones nuevas en el mismo equipo. El servidor se
+apaga al salir.
 
-Archivos, comandos, MCP, skills y permisos los sigue gestionando el proceso local de Claude Code;
-Mosaico solo muestra la interfaz web.
+Requisitos (una sola vez): tener Claude Code (`claude.exe`) con sesión iniciada, haber respondido `y` a
+`claude remote-control` en una terminal e iniciar sesión en claude.ai dentro de Mosaico.
+
+La carpeta predeterminada es `%USERPROFILE%\dev\remoto` y se cambia en Configuración. No puede ser una
+que la app de Claude ya esté sirviendo. Mientras el servidor está encendido, tu cuenta de Claude puede
+trabajar en esa carpeta desde la web o el móvil.
 
 ## Funciones
 

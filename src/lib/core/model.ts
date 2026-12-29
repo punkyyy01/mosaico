@@ -23,6 +23,8 @@ export function defaultSettings(): Settings {
     downloadMode: "default",
     downloadDir: null,
     externalLinks: "tab",
+    remoteControl: true,
+    remoteFolder: null,
     shortcuts: defaultShortcuts(),
   };
 }
@@ -437,7 +439,7 @@ export function restoreState(raw: unknown): AppState {
     for (const [key, fallback] of Object.entries(defaultSettings())) {
       const value = raw.settings[key];
       if (value === undefined) continue;
-      if (key === "downloadDir") out[key] = typeof value === "string" ? value : null;
+      if (key === "downloadDir" || key === "remoteFolder") out[key] = typeof value === "string" ? value : null;
       else if (Array.isArray(fallback)) out[key] = Array.isArray(value) ? value.filter((v) => typeof v === "string") : fallback;
       else if (key === "shortcuts") out[key] = { ...(fallback as object), ...(isObject(value) ? value : {}) };
       else if (typeof value === typeof fallback) out[key] = value;

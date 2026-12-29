@@ -67,6 +67,10 @@ export interface Settings {
   downloadDir: string | null;
   externalLinks: "tab" | "browser";
   shortcuts: Record<string, string>;
+  /** Abrir Claude Code directamente en una sesión de este PC (Remote Control). */
+  remoteControl: boolean;
+  /** null = %USERPROFILE%\\dev\\remoto. */
+  remoteFolder: string | null;
 }
 
 export interface AppState {

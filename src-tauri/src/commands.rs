@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::browser::{self, Prefs, ViewSpec};
 use crate::persistence::{self, Loaded};
+use crate::remote::{self, RemoteState};
 use crate::{security, shell, AppPaths};
 
 #[tauri::command]
@@ -88,4 +89,19 @@ pub fn shell_focus() {
 #[tauri::command]
 pub fn window_action(app: AppHandle, action: String) -> Result<(), String> {
     shell::apply_close(&app, &action)
+}
+
+#[tauri::command]
+pub fn remote_start(app: AppHandle, folder: Option<String>) -> RemoteState {
+    remote::start(&app, folder)
+}
+
+#[tauri::command]
+pub fn remote_stop(app: AppHandle) {
+    remote::stop(&app);
+}
+
+#[tauri::command]
+pub fn remote_status() -> RemoteState {
+    remote::state()
 }

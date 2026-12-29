@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Claude Code se abre directamente en una sesión de este PC: la aplicación arranca `claude remote-control` en la carpeta elegida (por defecto `dev\remoto`) y la apaga al salir.
 - El panel activo se marca solo con una línea superior, y solo si hay varios paneles.
 - Codex abre la aplicación (`/codex/cloud`) en lugar de la página comercial.
 

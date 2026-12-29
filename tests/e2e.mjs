@@ -14,6 +14,17 @@ const downloads = join(root, "descargas");
 mkdirSync(data);
 mkdirSync(downloads);
 
+// Sustituto de claude.exe: imprime direcciones como `claude remote-control` y se queda en marcha.
+const fakeClaude = join(root, "claude-falso.cmd");
+writeFileSync(fakeClaude, [
+  "@echo off",
+  "echo https://claude.ai/code?environment=env_01E2E",
+  "echo https://claude.ai/code/session_01E2E?from=cli",
+  "ping -n 61 127.0.0.1 >nul",
+].join("\r\n"));
+const fakeRunning = () => execFileSync("powershell", ["-NoProfile", "-Command",
+  "@(Get-CimInstance Win32_Process -Filter \"Name='PING.EXE'\" | Where-Object CommandLine -match '-n 61 ').Count"]).toString().trim();
+
 const PAGE = `<!doctype html><meta charset=utf-8><title>Prueba Mosaico</title><link rel=icon href=/icon.svg>
 <a id=blank href=/otra target=_blank>otra</a> <a id=file href=/archivo>archivo</a>
 <button id=pop onclick="window.open('/popup','p','width=400,height=300')">popup</button>
@@ -38,7 +49,7 @@ const seed = {
   activeWorkspace: "w1",
   tabs: { t1: { url: base, providerId: "custom-e2e", title: "", pinned: false, zoom: 1 } },
   customProviders: [{ id: "custom-e2e", name: "Local", url: base, color: "#888888" }],
-  settings: { downloadMode: "folder", downloadDir: downloads, defaultProvider: "custom-e2e" },
+  settings: { downloadMode: "folder", downloadDir: downloads, defaultProvider: "custom-e2e", remoteFolder: downloads },
 };
 writeFileSync(join(data, "state.json"), JSON.stringify(seed));
 
@@ -59,7 +70,11 @@ async function until(fn, ms = 10000) {
 }
 async function launch() {
   child = spawn(EXE, [], {
-    env: { ...process.env, MOSAICO_DATA_DIR: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
+    env: {
+      ...process.env, MOSAICO_DATA_DIR: data, MOSAICO_CLAUDE: fakeClaude,
+      // La prueba no sale a Internet: claude.ai no resuelve.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --host-resolver-rules="MAP claude.ai ~NOTFOUND"`,
+    },
     stdio: "ignore",
   });
   const target = await until(async () => (await targets()).find((t) => t.url.startsWith("http://tauri.localhost")), 20000);
@@ -343,9 +358,18 @@ try {
   await launch();
   check("estado dañado: recupera la copia", await s(`document.querySelectorAll('.workbench .tab').length>0`));
 
+  // Claude Code en este PC.
+  const urls = () => Object.values(state().tabs).map((t) => t.url);
+  await click("button", "Claude Code");
+  check("Claude Code abre la sesión del PC", await until(() => urls().includes("https://claude.ai/code/session_01E2E")), urls().join(" "));
+  await click("button", "Claude Code");
+  check("la segunda pestaña abre una sesión nueva en el PC", await until(() => urls().includes("https://claude.ai/code?environment=env_01E2E")), urls().join(" "));
+  check("el servidor Remote Control está en marcha", fakeRunning() === "1", fakeRunning());
+
   // Cierre normal de la ventana.
   execFileSync("powershell", ["-NoProfile", "-Command", `[void](Get-Process -Id ${child.pid}).CloseMainWindow()`]);
   check("cerrar la ventana termina el proceso", await until(exited));
+  check("al salir se apaga el servidor Remote Control", await until(() => fakeRunning() === "0"), fakeRunning());
 } catch (error) {
   check("la prueba se completó", false, error.stack);
 } finally {

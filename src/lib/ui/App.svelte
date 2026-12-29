@@ -15,6 +15,7 @@
   onMount(() => {
     const unlisten = [
       bridge.onViewEvent(store.handleViewEvent),
+      bridge.onRemoteState(store.applyRemote),
       bridge.onCloseRequested(async () => {
         await store.saveNow();
         await bridge.windowAction(app.settings.closeAction);

@@ -40,6 +40,11 @@
     } else if (!settings.downloadDir) settings.downloadMode = "default";
   }
 
+  async function chooseRemoteFolder() {
+    const folder = await bridge.pickFolder().catch((e) => (store.toast(String(e)), null));
+    if (folder) store.setRemote(settings.remoteControl, folder);
+  }
+
   function toggleProtected(id: string, on: boolean) {
     settings.protectedProviders = on ? [...settings.protectedProviders, id] : settings.protectedProviders.filter((p) => p !== id);
   }
@@ -71,6 +76,21 @@
           <option value="minimize">Minimizar</option>
         </select>
       </label>
+    </section>
+
+    <section>
+      <h2>Claude Code en este PC</h2>
+      <label class="check">
+        <input type="checkbox" checked={settings.remoteControl} onchange={(e) => store.setRemote(e.currentTarget.checked)} />
+        Abrir Claude Code directamente en una sesión de este PC
+      </label>
+      <div class="line">
+        <span class="ellipsis">Carpeta: {settings.remoteFolder ?? "dev\\remoto (en tu carpeta de usuario)"}</span>
+        <button class="secondary" onclick={chooseRemoteFolder}>Cambiar…</button>
+      </div>
+      <p>Usa Remote Control de Claude Code. Mientras el servidor está encendido, tu cuenta de Claude (web o móvil) puede trabajar en esa carpeta; se piden permisos antes de actuar. Se apaga al salir de la aplicación.</p>
+      {#if ui.remote?.error}<p class="error">{ui.remote.error}</p>
+      {:else if ui.remote?.running}<p>{ui.remote.sessionUrl ? "Conectado." : "Conectando…"}</p>{/if}
     </section>
 
     <section>

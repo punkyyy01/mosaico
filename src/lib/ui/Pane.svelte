@@ -165,7 +165,7 @@
     {:else}
       <div class="placeholder">
         <ProviderIcon providerId={tab.providerId} favicon={tab.favicon} />
-        <span class="ellipsis">{info?.error ?? model.tabTitle(app, tab)}</span>
+        <span class="ellipsis">{ui.waitingRemote[tab.id] ? "Conectando con tu PC…" : (info?.error ?? model.tabTitle(app, tab))}</span>
       </div>
     {/if}
     {#if target}<div class="dropzone {target}"></div>{/if}

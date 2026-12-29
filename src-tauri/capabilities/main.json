@@ -23,6 +23,9 @@
     "allow-pick-folder",
     "allow-diagnostics",
     "allow-shell-focus",
-    "allow-window-action"
+    "allow-window-action",
+    "allow-remote-start",
+    "allow-remote-stop",
+    "allow-remote-status"
   ]
 }

@@ -6,6 +6,7 @@ mod diagnostics;
 mod downloads;
 mod keys;
 mod persistence;
+mod remote;
 mod security;
 mod shell;
 
@@ -52,6 +53,9 @@ pub fn run() {
             commands::diagnostics,
             commands::shell_focus,
             commands::window_action,
+            commands::remote_start,
+            commands::remote_stop,
+            commands::remote_status,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Mosaico");

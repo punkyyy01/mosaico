@@ -39,6 +39,9 @@ export const ui = $state({
   /** Se incrementa para volver a crear las vistas visibles. */
   viewEpoch: 0,
   processes: [] as bridge.ProcessInfo[],
+  remote: null as bridge.RemoteState | null,
+  /** Pestañas que esperan la sesión del PC antes de cargar su página. */
+  waitingRemote: {} as Record<string, boolean>,
 });
 
 export const overlayOpen = () => ui.overlay !== null || ui.dialog !== null || ui.dragging;
@@ -97,7 +100,7 @@ export function visibleViews(): bridge.ViewSpec[] {
   return visibleLayout().panes.flatMap((box) => {
     const id = panes.find((p) => p.id === box.id)?.active;
     const tab = id ? app.tabs[id] : null;
-    if (!tab) return [];
+    if (!tab || ui.waitingRemote[tab.id]) return [];
     const r = contentRect(box.rect);
     if (r.width < 1 || r.height < 1) return [];
     return [{ id: tab.id, url: tab.url, zoom: tab.zoom, rect: { x: r.x * k, y: r.y * k, width: r.width * k, height: r.height * k } }];
@@ -136,8 +139,55 @@ export function activeTabId(): string | null {
 
 export function newTab(providerId = app.settings.defaultProvider, paneId?: string, url?: string) {
   ui.overlay = null;
+  const before = new Set(Object.keys(app.tabs));
   model.addTab(app, { providerId, paneId, url });
+  const id = Object.keys(app.tabs).find((key) => !before.has(key));
+  if (id && !url && providerId === "claude-code") connectRemote(id);
   focusActiveView();
+}
+
+// ---------- Claude Code en este PC ----------
+
+const REMOTE_WAIT = 25_000;
+
+export function ensureRemote() {
+  if (!app.settings.remoteControl) return;
+  bridge.remoteStart(app.settings.remoteFolder).then(applyRemote).catch(report);
+}
+
+function connectRemote(tabId: string) {
+  if (!app.settings.remoteControl) return;
+  ui.waitingRemote[tabId] = true;
+  setTimeout(() => releaseRemote(tabId, "Tu PC no respondió a tiempo: se abre claude.ai/code."), REMOTE_WAIT);
+  ensureRemote();
+}
+
+/** Primera pestaña: la sesión preparada en el PC. Las siguientes: una sesión nueva en el mismo equipo. */
+function releaseRemote(tabId: string, problem?: string) {
+  if (!ui.waitingRemote[tabId]) return;
+  delete ui.waitingRemote[tabId];
+  const tab = app.tabs[tabId];
+  if (!tab) return;
+  const { sessionUrl, envUrl } = ui.remote ?? {};
+  const taken = Object.values(app.tabs).some((t) => t.id !== tabId && t.url === sessionUrl);
+  const url = taken ? (envUrl ?? sessionUrl) : (sessionUrl ?? envUrl);
+  if (url) tab.url = url;
+  else if (problem) toast(problem);
+}
+
+export function applyRemote(state: bridge.RemoteState) {
+  ui.remote = state;
+  for (const id of Object.keys(ui.waitingRemote)) {
+    if (state.sessionUrl) releaseRemote(id);
+    else if (state.error) releaseRemote(id, state.error);
+  }
+}
+
+export function setRemote(enabled: boolean, folder = app.settings.remoteFolder) {
+  app.settings.remoteControl = enabled;
+  app.settings.remoteFolder = folder;
+  if (enabled) ensureRemote();
+  else bridge.remoteStop().catch(report);
 }
 
 export function activate(tabId: string) {
@@ -386,6 +436,8 @@ export async function load() {
     report(error);
   }
   ui.ready = true;
+  // Una pestaña restaurada de una sesión del PC necesita el servidor en marcha.
+  if (Object.values(app.tabs).some((t) => t.url.startsWith("https://claude.ai/code/session_"))) ensureRemote();
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;

@@ -16,6 +16,9 @@ const COMMANDS: &[&str] = &[
     "diagnostics",
     "shell_focus",
     "window_action",
+    "remote_start",
+    "remote_stop",
+    "remote_status",
 ];
 
 fn main() {

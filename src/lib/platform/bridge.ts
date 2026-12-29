@@ -42,6 +42,19 @@ export const requestDiagnostics = () => invoke<void>("diagnostics");
 export const shellFocus = () => invoke<void>("shell_focus");
 export const windowAction = (action: "exit" | "tray" | "minimize") => invoke<void>("window_action", { action });
 
+export interface RemoteState {
+  running: boolean;
+  folder: string | null;
+  sessionUrl: string | null;
+  envUrl: string | null;
+  error: string | null;
+}
+
+export const remoteStart = (folder: string | null) => invoke<RemoteState>("remote_start", { folder });
+export const remoteStop = () => invoke<void>("remote_stop");
+export const onRemoteState = (handler: (state: RemoteState) => void) =>
+  listen<RemoteState>("remote-state", (e) => handler(e.payload));
+
 export const onViewEvent = (handler: (event: ViewEvent) => void) =>
   listen<ViewEvent>("view-event", (e) => handler(e.payload));
 export const onCloseRequested = (handler: () => void) => listen("close-requested", handler);
