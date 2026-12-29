@@ -8,7 +8,7 @@ con las interfaces web oficiales y tus propias cuentas. Windows 11 x64.
 
 La última versión publicada es la 0.2.0-alpha.2; la 0.3 aún se compila desde el código.
 
-1. Descarga **[Mosaico-Setup-0.2.0-alpha.2.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.2.0-alpha.2/Mosaico-Setup-0.2.0-alpha.2.exe)**.
+1. Descarga **[Mosaico-Setup-0.3.0-alpha.6.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.3.0-alpha.6/Mosaico-Setup-0.3.0-alpha.6.exe)**.
 2. Ábrelo y sigue el asistente. Se instala solo para tu usuario, sin permisos de administrador.
 3. Abre **Mosaico** desde el menú Inicio.
 
