@@ -37,6 +37,16 @@ pub fn load(dir: &Path) -> Loaded {
     }
 }
 
+/// Aparta una copia del estado actual que la interfaz no ha podido leer entero.
+pub fn preserve(dir: &Path) -> io::Result<()> {
+    let main = dir.join(FILE);
+    if !main.exists() {
+        return Ok(());
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    fs::copy(main, dir.join(format!("state.preserved-{stamp}.json"))).map(|_| ())
+}
+
 /// Antes de la primera escritura con una revisión mayor guarda el archivo tal como estaba.
 fn preserve_before_upgrade(dir: &Path, previous: &str, next: &serde_json::Value) -> io::Result<()> {
     let revision = |v: &serde_json::Value| v.get("revision").and_then(|r| r.as_u64()).unwrap_or(1);
@@ -121,6 +131,17 @@ mod tests {
         save(&d, r#"{"version":1,"revision":2,"a":3}"#).unwrap();
         save(&d, r#"{"version":1,"revision":2,"a":4}"#).unwrap();
         assert_eq!(fs::read_to_string(d.join("state.rev1.json")).unwrap(), r#"{"version":1,"a":1}"#);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn preserves_the_current_file() {
+        let d = temp_dir("preserve");
+        preserve(&d).unwrap();
+        save(&d, r#"{"a":1}"#).unwrap();
+        preserve(&d).unwrap();
+        let copies: Vec<_> = fs::read_dir(&d).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("state.preserved-")).collect();
+        assert_eq!(copies.len(), 1);
         fs::remove_dir_all(d).unwrap();
     }
 

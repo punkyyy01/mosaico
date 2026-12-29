@@ -3,13 +3,14 @@
   import { computeLayout, GAP, type SplitterBox } from "../core/layout";
   import * as store from "../state/store.svelte";
   import { app, ui } from "../state/store.svelte";
+  import Home from "./Home.svelte";
   import Pane from "./Pane.svelte";
 
   let element: HTMLDivElement;
   let resizing = $state("");
-  const workspace = $derived(model.activeWorkspace(app));
+  const main = $derived(store.visibleMain());
   const layout = $derived(store.visibleLayout());
-  const panes = $derived(model.panesOf(workspace.root));
+  const panes = $derived(main ? model.panesOf(main.root) : []);
 
   $effect(() => {
     const measure = () => {
@@ -37,7 +38,7 @@
   });
 
   function resize(event: PointerEvent, splitter: SplitterBox) {
-    const node = model.findSplit(workspace.root, splitter.id);
+    const node = main && model.findSplit(main.root, splitter.id);
     if (!node) return;
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
@@ -66,14 +67,18 @@
 </script>
 
 <div class="workbench" bind:this={element}>
+  {#if !main}
+    <Home />
+  {/if}
   {#each layout.panes as box (box.id)}
     {@const pane = panes.find((p) => p.id === box.id)}
-    {#if pane}
+    {#if pane && main}
       <Pane
+        {main}
         {pane}
         rect={{ ...box.rect, x: box.rect.x - ui.area.x, y: box.rect.y - ui.area.y }}
-        active={workspace.activePane === pane.id}
-        expanded={workspace.expandedPane === pane.id}
+        active={main.activePane === pane.id}
+        expanded={main.expandedPane === pane.id}
         single={panes.length === 1}
       />
     {/if}
@@ -90,7 +95,7 @@
       style:width="{s.rect.width}px"
       style:height="{s.rect.height}px"
       onpointerdown={(e) => resize(e, s)}
-      ondblclick={() => { const node = model.findSplit(workspace.root, s.id); if (node) node.ratio = 0.5; }}
+      ondblclick={() => { const node = main && model.findSplit(main.root, s.id); if (node) node.ratio = 0.5; }}
     ></div>
   {/each}
 </div>

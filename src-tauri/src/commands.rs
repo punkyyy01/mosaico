@@ -19,6 +19,11 @@ pub fn state_save(paths: State<AppPaths>, data: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn state_preserve(paths: State<AppPaths>) -> Result<(), String> {
+    persistence::preserve(&paths.data).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn views_sync(views: Vec<ViewSpec>) {
     browser::sync(views);
 }

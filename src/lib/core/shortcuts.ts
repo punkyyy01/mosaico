@@ -1,11 +1,13 @@
 // Atajos centralizados. El formato de combinación debe coincidir con `src-tauri/src/keys.rs`.
 
 export const ACTIONS = [
-  { id: "newTab", label: "Nueva pestaña", combo: "Ctrl+T" },
-  { id: "closeTab", label: "Cerrar pestaña", combo: "Ctrl+W" },
-  { id: "reopenTab", label: "Reabrir pestaña cerrada", combo: "Ctrl+Shift+T" },
-  { id: "nextTab", label: "Pestaña siguiente", combo: "Ctrl+Tab" },
-  { id: "prevTab", label: "Pestaña anterior", combo: "Ctrl+Shift+Tab" },
+  { id: "newTab", label: "Nueva pestaña principal", combo: "Ctrl+T" },
+  { id: "closeTab", label: "Cerrar la conversación activa", combo: "Ctrl+W" },
+  { id: "reopenTab", label: "Recuperar lo último cerrado", combo: "Ctrl+Shift+T" },
+  { id: "nextTab", label: "Pestaña o mosaico siguiente", combo: "Ctrl+Tab" },
+  { id: "prevTab", label: "Pestaña o mosaico anterior", combo: "Ctrl+Shift+Tab" },
+  { id: "nextInner", label: "Pestaña interna siguiente", combo: "Ctrl+PageDown" },
+  { id: "prevInner", label: "Pestaña interna anterior", combo: "Ctrl+PageUp" },
   { id: "search", label: "Buscar y ejecutar acciones", combo: "Ctrl+K" },
   { id: "settings", label: "Abrir configuración", combo: "Ctrl+Comma" },
   { id: "toggleSidebar", label: "Mostrar u ocultar barra lateral", combo: "Ctrl+Shift+B" },
@@ -17,6 +19,15 @@ export const ACTIONS = [
   { id: "nextPane", label: "Panel siguiente", combo: "F6" },
   { id: "nextWorkspace", label: "Espacio siguiente", combo: "Ctrl+Shift+PageDown" },
   { id: "prevWorkspace", label: "Espacio anterior", combo: "Ctrl+Shift+PageUp" },
+  { id: "tab1", label: "Ir a la pestaña principal 1", combo: "Ctrl+1" },
+  { id: "tab2", label: "Ir a la pestaña principal 2", combo: "Ctrl+2" },
+  { id: "tab3", label: "Ir a la pestaña principal 3", combo: "Ctrl+3" },
+  { id: "tab4", label: "Ir a la pestaña principal 4", combo: "Ctrl+4" },
+  { id: "tab5", label: "Ir a la pestaña principal 5", combo: "Ctrl+5" },
+  { id: "tab6", label: "Ir a la pestaña principal 6", combo: "Ctrl+6" },
+  { id: "tab7", label: "Ir a la pestaña principal 7", combo: "Ctrl+7" },
+  { id: "tab8", label: "Ir a la pestaña principal 8", combo: "Ctrl+8" },
+  { id: "tab9", label: "Ir a la pestaña principal 9", combo: "Ctrl+9" },
 ] as const;
 
 export type ActionId = (typeof ACTIONS)[number]["id"];

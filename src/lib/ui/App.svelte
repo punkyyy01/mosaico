@@ -8,6 +8,7 @@
   import Dialogs from "./Dialogs.svelte";
   import { drag } from "./drag.svelte";
   import Icon from "./Icon.svelte";
+  import MainStrip from "./MainStrip.svelte";
   import Search from "./Search.svelte";
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -150,6 +151,7 @@
           <button class="icon" title="Configuración" aria-label="Configuración" onclick={() => store.runAction("settings")}><Icon name="settings" size={14} /></button>
         </div>
       {/if}
+      {#if app.settings.tabLayout === "horizontal" && !ui.focusMode}<MainStrip />{/if}
       <Workbench />
     </main>
   </div>
@@ -158,8 +160,16 @@
   {#if ui.covered && ui.overlay === "search"}<Search />{/if}
   {#if ui.covered}<Dialogs />{/if}
   {#if drag.source}
-    <div class="ghost ellipsis" style:left="{drag.x + 12}px" style:top="{drag.y + 8}px">{drag.source.label}</div>
+    {#each drag.preview ?? [] as box, i (i)}
+      <div class="preview" class:moved={box.moved} style:left="{box.rect.x}px" style:top="{box.rect.y}px" style:width="{box.rect.width}px" style:height="{box.rect.height}px"></div>
+    {/each}
+    <div class="ghost" style:left="{Math.min(drag.x + 12, window.innerWidth - 232)}px" style:top="{drag.y + 10}px">
+      <div class="ellipsis">{drag.source.label}</div>
+      <div class="ellipsis hint" class:blocked={drag.target?.blocked}>{drag.target?.label ?? "Suelta fuera o pulsa Esc para cancelar"}</div>
+    </div>
   {/if}
+{:else if ui.loadError}
+  <p class="failed">No se pudo cargar tu configuración y no se ha modificado nada. Cierra Mosaico y vuelve a abrirlo.<br />{ui.loadError}</p>
 {/if}
 
 <style>
@@ -172,5 +182,10 @@
   .bar .icon { width: 26px; height: 24px; }
   .bar button:not(.icon) { height: 22px; font-size: var(--text-s); }
   .grow { flex: 1; }
-  .ghost { position: fixed; z-index: 30; max-width: 220px; padding: var(--space-1) var(--space-3); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-s); pointer-events: none; }
+  .ghost { position: fixed; z-index: 30; width: 220px; padding: var(--space-1) var(--space-3); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-s); pointer-events: none; }
+  .ghost .hint { color: var(--accent); }
+  .ghost .hint.blocked { color: var(--danger); }
+  .preview { position: fixed; z-index: 29; border: var(--line) dashed var(--border-strong); border-radius: var(--radius); pointer-events: none; transition: left var(--medium) var(--ease), top var(--medium) var(--ease), width var(--medium) var(--ease), height var(--medium) var(--ease); }
+  .preview.moved { border: 2px solid var(--accent); background: var(--accent-soft); }
+  .failed { padding: var(--space-6); text-align: center; color: var(--text-dim); }
 </style>

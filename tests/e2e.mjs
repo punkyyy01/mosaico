@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.2.0-alpha.2/mosaico.exe");
+const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.3/mosaico.exe");
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e-"));
 const data = join(root, "data");
 const downloads = join(root, "descargas");
@@ -79,7 +79,7 @@ async function launch() {
   });
   const target = await until(async () => (await targets()).find((t) => t.url.startsWith("http://tauri.localhost")), 20000);
   shell = await connect(target);
-  await until(() => shell.evaluate(`!!document.querySelector('.workbench section')`));
+  await until(() => shell.evaluate(`!!document.querySelector('.workbench section, .workbench .home')`));
 }
 const exited = () => child.exitCode !== null || child.signalCode !== null;
 async function kill() {
@@ -126,8 +126,8 @@ async function mouseDrag(from, to) {
   await ev("mouseReleased", to, 0);
   await sleep(500);
 }
-const windowCommand = (action) =>
-  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", resolve(import.meta.dirname, "e2e-windows.ps1"), "-Id", String(child.pid), "-Action", action], { encoding: "utf8" });
+const windowCommand = (action, ...extra) =>
+  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", resolve(import.meta.dirname, "e2e-windows.ps1"), "-Id", String(child.pid), "-Action", action, ...extra], { encoding: "utf8" });
 
 /** Ventanas anfitrionas visibles, en orden de superposición (la primera está arriba). */
 function nativeWindows() {
@@ -177,13 +177,13 @@ try {
 
   check("copia del estado anterior antes de actualizarlo", await until(() => existsSync(join(data, "state.rev1.json"))));
 
-  const active = () => state().workspaces[0];
+  const active = () => { const w = state().workspaces[0]; return w.tabs.find((t) => t.id === w.activeTab); };
   await web.send("Page.navigate", { url: base + "otra" });
   check("historial: se activa Atrás", await until(() => s(`!document.querySelector('section button[title="Atrás"]').disabled`)));
   await click('section button[title="Atrás"]');
   check("Atrás vuelve a la página anterior", await until(async () => (await web.evaluate("location.pathname")) === "/"));
   await invoke("view_action", { id: "t1", action: "zoomIn" });
-  check("zoom por pestaña guardado", await until(() => state().tabs.t1.zoom > 1.05), String(state().tabs.t1.zoom));
+  check("zoom por pestaña guardado", await until(() => state().conversations.t1.zoom > 1.05), String(state().conversations.t1.zoom));
   await invoke("view_action", { id: "t1", action: "zoomReset" });
 
   check("la cabecera muestra el origen", await s(`document.querySelector('.origin')?.textContent.includes('127.0.0.1')`));
@@ -209,7 +209,7 @@ try {
   await key("E", "KeyE", { ctrlKey: true, shiftKey: true });
   check("división anidada", await until(async () => (await sections()) === 3));
   await sleep(800);
-  const moved = await s(`document.querySelector('aside [data-drop-tabs] .tab').dataset.tab`);
+  const moved = await s(`document.querySelector('aside [data-drop-conv]').dataset.tab`);
   const source = await rect(`[data-tab="${moved}"]`);
   const empty = await rect(".workbench section:has(.home) .content");
   await mouseDrag({ x: source.x + 40, y: source.y + 14 }, { x: empty.x + empty.w / 2, y: empty.y + empty.h / 2 });
@@ -292,7 +292,7 @@ try {
   const beforeMenu = await tabCount();
   await s(`document.querySelector('[data-tab="${victim}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
   await sleep(1000);
-  windowCommand("menu2");
+  windowCommand("menu", "-N", "3");
   check("menú contextual nativo: duplicar pestaña", await until(async () => (await tabCount()) === beforeMenu + 1, 4000), `${beforeMenu} -> ${await tabCount()}`);
 
   // Cerrar con aviso para deshacer.
@@ -308,18 +308,17 @@ try {
   await invoke("view_action", { id: renamed, action: "focus" });
   await s(`document.querySelector('[data-tab="${renamed}"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await sleep(800);
-  check("renombrar: el campo mantiene el foco", await s(`document.hasFocus() && document.activeElement?.matches('.tab input')`));
+  check("renombrar: el campo mantiene el foco", await s(`document.hasFocus() && document.activeElement?.matches('.tab input')`), await s(`[document.hasFocus(), document.activeElement?.outerHTML.slice(0,120), document.querySelector('[data-tab="${renamed}"]')?.outerHTML.slice(0,200), document.querySelectorAll('[data-tab="${renamed}"]').length].join(' | ')`));
   await shell.send("Input.insertText", { text: "Mi tesis" });
   await shell.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  check("nombre personalizado guardado", await until(() => state().tabs[renamed].customTitle === "Mi tesis"), String(state().tabs[renamed].customTitle));
+  check("nombre personalizado guardado", await until(() => state().conversations[renamed].customTitle === "Mi tesis"), String(state().conversations[renamed].customTitle));
 
-  // Lista vertical: subir la segunda pestaña de un grupo por encima de la primera.
-  const group = await s(`[...document.querySelectorAll('aside [data-drop-tabs]')].findIndex(x=>x.querySelectorAll('.tab').length>=2)`);
-  const ids = () => s(`[...document.querySelectorAll('aside [data-drop-tabs]')[${group}].querySelectorAll('.tab')].map(t=>t.dataset.tab)`);
+  // Lista vertical: subir la segunda pestaña suelta por encima de la primera.
+  const ids = () => s(`[...document.querySelectorAll('aside [data-drop-main][data-tab]')].map(t=>t.dataset.tab)`);
   const order = await ids();
   const first = await rect(`[data-tab="${order[0]}"]`);
   const second = await rect(`[data-tab="${order[1]}"]`);
-  await mouseDrag({ x: second.x + 40, y: second.y + 14 }, { x: first.x + 40, y: first.y + 5 });
+  await mouseDrag({ x: second.x + 40, y: second.y + 14 }, { x: first.x + 40, y: first.y + 3 });
   check("reordenar pestañas arrastrando", (await ids())[0] === order[1], `${order.join()} -> ${(await ids()).join()}`);
 
   // Los destinos de otros espacios aparecen durante el arrastre.
@@ -334,11 +333,11 @@ try {
   const over = { x: uni.x + 40, y: uni.y + uni.h / 2 };
   await mouse("mouseMoved", over, 1);
   await mouse("mouseReleased", over, 0);
-  check("mover una pestaña a otro espacio arrastrando", await until(() => JSON.stringify(state().workspaces[1].root).includes(dragged)));
+  check("mover una pestaña a otro espacio arrastrando", await until(() => JSON.stringify(state().workspaces[1].tabs).includes(dragged)));
 
   await palette("Usar pestañas horizontales");
-  check("pestañas horizontales", await until(() => s(`!!document.querySelector('section .tabstrip .tab') && !document.querySelector('aside .tab')`)));
-  check("la pestaña activa queda a la vista", await until(() => s(`[...document.querySelectorAll('.tabstrip')].every(b=>{const t=b.querySelector('.tab.current');if(!t)return true;const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return a.left>=r.left-2&&a.right<=r.right+2})`)));
+  check("pestañas horizontales", await until(() => s(`!!document.querySelector('.mains .tab') && !document.querySelector('aside .tab')`)));
+  check("la pestaña activa queda a la vista", await until(() => s(`[...document.querySelectorAll('.mains')].every(b=>{const t=b.querySelector('.tab.current');if(!t)return true;const a=t.getBoundingClientRect(),r=b.getBoundingClientRect();return a.left>=r.left-2&&a.right<=r.right+2})`)));
   await palette("Usar pestañas verticales");
   check("volver a pestañas verticales", await until(() => s(`!!document.querySelector('aside .tab')`)));
 
@@ -390,6 +389,7 @@ try {
   await launch();
   const tabsAfter = await s(`document.querySelectorAll('.tab').length`);
   check("recupera la sesión tras un cierre forzado", tabsAfter > 0 && state().workspaces.length === saved.workspaces.length, `${tabsAfter} pestañas`);
+  await s(`[...document.querySelectorAll('aside .tab')].find(t=>t.getAttribute('aria-label')==='Prueba Mosaico')?.click()`);
   web = await local();
   await until(() => web.evaluate("location.protocol==='http:' && document.readyState==='complete'"));
   check("cookies persistentes", await web.evaluate(`document.cookie.includes('sesion=abc')`));
@@ -426,7 +426,7 @@ try {
   check("estado dañado: recupera la copia", await s(`document.querySelectorAll('.tab').length>0`));
 
   // Claude Code en este PC.
-  const urls = () => Object.values(state().tabs).map((t) => t.url);
+  const urls = () => Object.values(state().conversations).map((t) => t.url);
   await click('button[aria-label="Claude Code"]');
   check("Claude Code abre la sesión del PC", await until(() => urls().includes("https://claude.ai/code/session_01E2E")), urls().join(" "));
   await click('button[aria-label="Claude Code"]');

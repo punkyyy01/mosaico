@@ -24,7 +24,7 @@ JSON con escritura atómica en lugar de SQLite: el estado pesa unos KB y se guar
 
 ```
 src/lib/core/       Lógica pura (sin DOM ni Tauri), con pruebas
-  model.ts            pestañas, paneles, espacios, restauración del estado
+  model.ts            pestañas principales, mosaicos, movimientos, invariantes y migración
   layout.ts           árbol de paneles -> rectángulos
   shortcuts.ts        acciones y combinaciones
   providers.ts        registro de proveedores
@@ -35,7 +35,7 @@ src/styles/         tokens.css: colores, tipografía, espaciado, radios
 
 src-tauri/src/
   shell.rs            ventana principal, bandeja, cierre
-  commands.rs         superficie IPC (16 comandos)
+  commands.rs         superficie IPC (17 comandos)
   browser/mod.rs      ciclo de vida, posición, suspensión y borrado de datos de las vistas
   browser/events.rs   eventos WebView2 -> `view-event`
   browser/native.rs   ShellExecute y diálogos de archivo
@@ -47,6 +47,27 @@ src-tauri/src/
 ```
 
 Dependencias en una sola dirección: `ui -> state -> core` y `state -> platform`.
+
+## Modelo
+
+```
+AppState
+  conversations{}                  id -> proveedor, dirección, título, zoom
+  workspaces[] > tabs[] (MainTab)  > root: Node = Split(dir, ratio, a, b) | Pane(tabs: id[], active)
+  closed[]                         conversaciones sueltas o mosaicos enteros
+```
+
+Una pestaña individual es una `MainTab` con un solo panel y una conversación; no hay dos motores.
+Toda reorganización pasa por `move(origen, destino)`, que valida antes de mutar; `normalize`
+quita paneles y pestañas vacíos y `checkInvariants` las comprueba en las pruebas. La
+previsualización aplica el mismo movimiento a una copia, así que lo que se ve es lo que ocurre.
+
+Cada vista nativa se identifica por el id de su conversación: cambiarla de sitio solo cambia su
+rectángulo en `views_sync`, sin recrearla.
+
+**Versión del estado.** `version: 2`. `readState` lee también el formato de 0.1/0.2, repara ids
+repetidos y referencias rotas y declara lo que tocó; en ese caso se copia antes el archivo
+(`state.preserved-*.json`). Si no se puede leer ni copiar, la aplicación no escribe.
 
 ## Flujo
 

@@ -6,6 +6,7 @@
   import { app, ui } from "../state/store.svelte";
   import { autofocus } from "./focus";
   import Icon, { type IconName } from "./Icon.svelte";
+  import { closedLabel } from "./menus";
   import ProviderIcon from "./ProviderIcon.svelte";
 
   interface Result extends Entry {
@@ -23,7 +24,8 @@
   let selected = $state(0);
 
   const TITLES: Record<Group, string> = {
-    tabs: "Pestañas abiertas",
+    tabs: "Conversaciones",
+    mosaics: "Mosaicos",
     actions: "Acciones",
     providers: "Nueva conversación",
     workspaces: "Espacios",
@@ -41,25 +43,47 @@
     return { group: "actions", key, label, icon, extra, hint: id && shortcut(id), run: then(run) };
   }
 
+  const shown = $derived(model.activeMain(model.activeWorkspace(app)));
+
   const all = $derived.by<Result[]>(() => {
     const active = store.activeTabId();
     return [
-      ...Object.values(app.tabs)
+      ...Object.values(app.conversations)
         .sort((a, b) => b.lastActive - a.lastActive)
         .map((t): Result => {
-          const where = model.locateTab(app, t.id)?.workspace.name ?? "";
+          const at = model.locate(app, t.id);
+          const group = at && model.isMosaic(at.main) ? model.mainTitle(app, at.main) : "";
+          const where = [group, app.workspaces.length > 1 ? at?.workspace.name : ""].filter(Boolean).join(" · ");
           return {
             group: "tabs",
             key: t.id,
-            label: model.tabTitle(app, t),
-            detail: app.workspaces.length > 1 ? where : store.provider(t.providerId).name,
-            extra: `${store.provider(t.providerId).name} ${where} ${t.url}`,
+            label: model.title(app, t),
+            detail: where || store.provider(t.providerId).name,
+            extra: `${store.provider(t.providerId).name} ${group} ${at?.workspace.name} ${t.url}`,
             providerId: t.providerId,
             favicon: t.favicon,
             run: () => store.activate(t.id),
           };
         }),
+      ...app.workspaces.flatMap((w) =>
+        w.tabs.filter(model.isMosaic).map((t): Result => ({
+          group: "mosaics",
+          key: t.id,
+          label: model.mainTitle(app, t),
+          extra: `mosaico ${w.name} ${model.conversationsOf(t.root).map((id) => model.title(app, app.conversations[id])).join(" ")}`,
+          icon: "panels",
+          detail: app.workspaces.length > 1 ? w.name : `${model.conversationsOf(t.root).length} conversaciones`,
+          run: () => store.activateMain(t.id),
+        })),
+      ),
       action("new", "Nueva conversación", "newChat", () => store.newTab(), "newTab", "pestaña"),
+      action("mosaic", "Nuevo mosaico", "panels", () => store.newMosaic(), undefined, "paneles dividir"),
+      ...(shown && model.isMosaic(shown)
+        ? [
+            action("ungroup", "Desagrupar mosaico", "panels", () => model.ungroup(app, shown.id), undefined, "separar pestañas"),
+            action("balance", "Equilibrar tamaños del mosaico", "panels", () => model.balance(shown.root), undefined, "igualar paneles"),
+          ]
+        : []),
       action("split-right", "Dividir a la derecha", "splitRight", () => store.runAction("splitRight"), "splitRight", "nuevo panel"),
       action("split-down", "Dividir abajo", "splitDown", () => store.runAction("splitDown"), "splitDown", "nuevo panel"),
       action("focus", "Modo de concentración", "focus", () => store.runAction("focusMode"), "focusMode", "pantalla limpia"),
@@ -70,12 +94,12 @@
       }),
       ...(active
         ? [
-            action("copy", "Copiar enlace de la pestaña", "copy", () => store.copyLink(active)),
+            action("copy", "Copiar enlace de la conversación", "copy", () => store.copyLink(active)),
             action("address", "Ver o editar la dirección", "globe", () => store.runAction("showAddress"), "showAddress", "url"),
-            action("external", "Abrir la pestaña en el navegador", "external", () => store.openInBrowser(active)),
+            action("external", "Abrir la conversación en el navegador", "external", () => store.openInBrowser(active)),
           ]
         : []),
-      ...(app.closed.length ? [action("reopen", "Recuperar pestaña cerrada", "history", () => store.reopen(), "reopenTab")] : []),
+      ...(app.closed.length ? [action("reopen", "Recuperar lo último cerrado", "history", () => store.reopen(), "reopenTab")] : []),
       action("workspace", "Nuevo espacio", "layers", () => (ui.dialog = { kind: "workspace", id: null })),
       { group: "actions", key: "settings", label: "Configuración", icon: "settings", extra: "preferencias ajustes", hint: shortcut("settings"), run: () => store.openOverlay("settings") },
       ...store.providers().map((p): Result => ({
@@ -95,16 +119,18 @@
         detail: w.id === app.activeWorkspace ? "Actual" : undefined,
         run: () => store.switchWorkspace(w.id),
       })),
-      ...app.closed.map((c, index): Result => ({
-        group: "closed",
-        key: `closed-${c.tab.id}`,
-        label: model.tabTitle(app, c.tab),
-        extra: c.tab.url,
-        detail: store.provider(c.tab.providerId).name,
-        providerId: c.tab.providerId,
-        favicon: c.tab.favicon,
-        run: then(() => store.reopen(index)),
-      })),
+      ...app.closed.map((c, index): Result => {
+        const list = c.kind === "mosaic" ? c.conversations : [c.conversation];
+        return {
+          group: "closed",
+          key: `closed-${list[0].id}`,
+          label: closedLabel(c),
+          extra: list.map((x) => `${model.title(app, x)} ${x.url}`).join(" "),
+          providerId: list[0].providerId,
+          favicon: list[0].favicon,
+          run: then(() => store.reopen(index)),
+        };
+      }),
     ];
   });
 

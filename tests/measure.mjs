@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
 
 const here = import.meta.dirname;
-const exe = resolve(here, "../release/Mosaico-0.2.0-alpha.2/mosaico.exe");
+const exe = resolve(here, "../release/Mosaico-0.3.0-alpha.3/mosaico.exe");
 const shots = process.argv[2];
 const ps = (file, ...args) =>
   execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args], { encoding: "utf8" }).trim();
@@ -51,7 +51,7 @@ for (const [name, scenario] of Object.entries(scenarios)) {
     } catch {}
     await sleep(50);
   }
-  while (!(await shell.evaluate(`!!document.querySelector('.workbench section')`))) await sleep(20);
+  while (!(await shell.evaluate(`!!document.querySelector('.workbench section, .workbench .home')`))) await sleep(20);
   const uiReady = Date.now() - started;
   await sleep(12000);
   if (scenario.visit) {

@@ -10,7 +10,7 @@
 
   function describe(p: ProcessInfo) {
     if (p.ui) return "Interfaz propia";
-    const titles = p.views.filter((id) => app.tabs[id]).map((id) => model.tabTitle(app, app.tabs[id]));
+    const titles = p.views.filter((id) => app.conversations[id]).map((id) => model.title(app, app.conversations[id]));
     return titles.length ? `Página: ${titles.join(", ")}` : NAMES[p.kind];
   }
 </script>

@@ -1,5 +1,26 @@
 # Cambios
 
+## 0.3.0-alpha.3 — 2026-12-29 (sin publicar)
+
+Las conversaciones dejan de estar atadas a un panel: cada espacio tiene pestañas principales que
+pueden ser una conversación o un mosaico.
+
+### Organización
+- Pestañas individuales, mosaicos con divisiones libres y anidadas, y paneles con pestañas internas, todo a la vez en un espacio.
+- Arrastrar para combinar, dividir, reordenar, extraer, mover entre mosaicos y espacios, combinar mosaicos e intercambiar paneles, con previsualización del resultado; Esc o soltar fuera cancela.
+- Al detenerse sobre una pestaña principal durante un arrastre se muestra su contenido.
+- Barra lateral con mosaicos plegables, icono según su distribución real, nombre y número de conversaciones. Desaparecen las secciones «Panel 1/2/3».
+- Menús propios para pestaña, mosaico, conversación y panel; plantillas de distribución, «Equilibrar tamaños» y «Desagrupar».
+- Cerrar un mosaico se puede deshacer entero.
+- Buscador con conversaciones, mosaicos, «Desagrupar» y «Equilibrar».
+- Atajos: Ctrl+1…9 para elegir pestaña principal y Ctrl+AvPág / RePág para las internas.
+
+### Cambios que notarás
+- Una distribución dividida de 0.2 se abre como un mosaico igual; las pestañas de un panel único pasan a ser pestañas independientes.
+- Antes de la primera escritura se guarda el estado anterior en `state.rev2.json`.
+- Desaparece la opción «Agrupar la lista lateral».
+- Ctrl+Tab recorre pestañas principales, no las de un panel.
+
 ## Distribución — 29-12-2026
 
 - Instalador de Windows (NSIS, por usuario) publicado en GitHub Releases.

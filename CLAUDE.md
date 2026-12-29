@@ -1,12 +1,13 @@
 # Mosaico (nombre provisional)
 
 Gestor de escritorio de servicios de IA web en pestañas y paneles. Tauri 2 + Rust + Svelte 5 +
-WebView2, solo Windows 11 x64. Versión 0.2.0-alpha.2. Responder en español.
+WebView2, solo Windows 11 x64. Versión 0.3.0-alpha.3. Responder en español.
 
 ## Estado y fases
 1. Base funcional — entregada (29-12-2026).
 2. Rediseño de la interfaz (0.2.0-alpha.2) — **entregado** (29-12-2026); sistema en `docs/DISENO.md`.
-3. Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
+3. Mosaicos y pestañas principales (0.3.0-alpha.3) — entregado (29-12-2026), sin publicar.
+   Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
 4. Instalador y publicación en GitHub — entregados. Falta nombre definitivo, identidad y firma.
 
 ## Reglas del proyecto
@@ -20,7 +21,7 @@ WebView2, solo Windows 11 x64. Versión 0.2.0-alpha.2. Responder en español.
 
 ## Comandos
 - `.\build.ps1 build` → `release\Mosaico-<versión>\` · `.\build.ps1 test` · `npm test` · `npm run check`
-- `node tests\e2e.mjs` · `node tests\visual.mjs <carpeta>` · `node tests\measure.mjs`
+- `node tests\e2e.mjs` · `node tests\e2e-mosaic.mjs` · `node tests\visual.mjs <carpeta>` · `node tests\measure.mjs`
 - Las pruebas usan `MOSAICO_DATA_DIR` (que además desactiva la instancia única) y el puerto 9333;
   la app del usuario puede seguir abierta. No la cierres ni sobrescribas su carpeta de `release`.
 
@@ -33,6 +34,9 @@ WebView2, solo Windows 11 x64. Versión 0.2.0-alpha.2. Responder en español.
 - `CapturePreview` tarda 1,5 s en páginas reales: la imagen de fondo usa `Page.captureScreenshot`
   con `fromSurface: false` (200 ms). Con las vistas ya ocultas la captura sale vacía.
 - Una `{@const}` de un estado que se anula en el mismo clic se recalcula y falla: captura antes.
+- Las vistas van por id de conversación: mover nunca recrea; una recuperada recibe id nuevo.
+- Reorganizar solo con `model.move` (valida antes de mutar); la previsualización lo aplica a una copia.
+- El menú nativo de `e2e.mjs` solo se deja teclear con la ventana en primer plano.
 - No mantener prestado `MANAGER` mientras se llama a COM.
 
 Más en `docs/ARQUITECTURA.md`.

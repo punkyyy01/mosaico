@@ -2,34 +2,32 @@
   import * as model from "../core/model";
   import { originOf } from "../core/providers";
   import type { Rect } from "../core/layout";
-  import type { Pane } from "../core/types";
+  import type { MainTab, Pane } from "../core/types";
   import * as store from "../state/store.svelte";
   import { app, ui } from "../state/store.svelte";
   import { drag, startDrag } from "./drag.svelte";
   import { autofocus } from "./focus";
   import Home from "./Home.svelte";
   import Icon from "./Icon.svelte";
-  import { paneMenu, providerMenu } from "./menus";
+  import { conversationMenu, paneMenu, providerMenu } from "./menus";
   import ProviderIcon from "./ProviderIcon.svelte";
   import RenameField from "./RenameField.svelte";
   import TabItem from "./TabItem.svelte";
   import Toast from "./Toast.svelte";
 
-  let { pane, rect, active, expanded, single }: { pane: Pane; rect: Rect; active: boolean; expanded: boolean; single: boolean } = $props();
+  let { main, pane, rect, active, expanded, single }: { main: MainTab; pane: Pane; rect: Rect; active: boolean; expanded: boolean; single: boolean } = $props();
 
-  const tab = $derived(pane.active ? app.tabs[pane.active] : null);
+  const tab = $derived(pane.active ? app.conversations[pane.active] : null);
   const info = $derived(pane.active ? store.rt(pane.active) : null);
-  const target = $derived(drag.target?.kind === "pane" && drag.target.paneId === pane.id ? drag.target.zone : null);
-  const insertAt = $derived(drag.target?.kind === "tabs" && drag.target.paneId === pane.id ? drag.target.index : -1);
-  const horizontal = $derived(app.settings.tabLayout === "horizontal");
-  const listVisible = $derived(app.sidebar.visible && !app.sidebar.compact && !horizontal);
+  // Las pestañas internas solo aparecen cuando hay más de una: sin barra redundante.
+  const stacked = $derived(pane.tabs.length > 1);
+  const marked = $derived(drag.target?.mark?.id === pane.id);
+  const listVisible = $derived(app.sidebar.visible && !app.sidebar.compact && app.settings.tabLayout === "vertical");
   const origin = $derived(tab ? originOf(tab.url, store.provider(tab.providerId).url) : null);
   const editing = $derived(ui.addressPane === pane.id && !!tab);
   const toastHere = $derived(active && (!app.sidebar.visible || app.sidebar.compact));
 
-  const DROP_LABEL = { left: "Panel a la izquierda", right: "Panel a la derecha", top: "Panel arriba", bottom: "Panel abajo", center: "Mover a este panel" };
-
-  // Con muchas pestañas horizontales: la activa siempre queda a la vista.
+  // Con muchas pestañas internas: la activa siempre queda a la vista.
   let strip = $state<HTMLDivElement>();
   $effect(() => {
     const id = pane.active;
@@ -45,7 +43,7 @@
   });
 
   function focusPane() {
-    model.activeWorkspace(app).activePane = pane.id;
+    model.focusPane(app, pane.id);
   }
 
   function closeAddress() {
@@ -63,6 +61,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
+  data-pane={pane.id}
   class:current={active && !single}
   style:left="{rect.x}px"
   style:top="{rect.y}px"
@@ -71,7 +70,7 @@
   onpointerdowncapture={focusPane}
 >
   {#if !ui.focusMode}
-    <header>
+    <header data-drop-head={pane.id} class:marked>
       {#if editing && tab}
         <form onsubmit={submitAddress}>
           <input
@@ -88,26 +87,32 @@
         <button class="icon" title="Abrir en el navegador" aria-label="Abrir en el navegador" onclick={() => store.openInBrowser(tab.id)}><Icon name="external" size={15} /></button>
         <button class="icon" title="Cerrar (Esc)" aria-label="Cerrar la dirección" onclick={closeAddress}><Icon name="close" size={15} /></button>
       {:else}
-        {#if horizontal}
-          <div class="tabstrip" data-drop-tabs={pane.id} data-axis="x" role="tablist" tabindex="-1" bind:this={strip} onwheel={(e) => strip && (strip.scrollLeft += e.deltaY || e.deltaX)}>
-            {#each pane.tabs as id, index (id)}
-              <TabItem {id} variant="strip" current={pane.active === id} insert={insertAt === index} />
+        {#if stacked}
+          {#if !single}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <span class="grip" title="Arrastra para mover el panel entero" onpointerdown={(e) => startDrag(e, { kind: "pane", id: pane.id, label: `Panel (${pane.tabs.length} pestañas)` })}><Icon name="grip" size={13} /></span>
+          {/if}
+          <div class="tabstrip" data-drop-tabs={pane.id} role="tablist" tabindex="-1" bind:this={strip} onwheel={(e) => strip && (strip.scrollLeft += e.deltaY || e.deltaX)}>
+            {#each pane.tabs as id (id)}
+              <TabItem conversation={id} variant="strip" current={pane.active === id} />
             {/each}
           </div>
-          <button class="icon" class:insert={insertAt === pane.tabs.length} title="Nueva pestaña" aria-label="Nueva pestaña" onclick={() => providerMenu(pane.id)}><Icon name="plus" size={15} /></button>
+          <button class="icon" title="Nueva pestaña en este panel" aria-label="Nueva pestaña en este panel" onclick={() => providerMenu(pane.id)}><Icon name="plus" size={15} /></button>
         {:else if tab}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="title"
-            title="{model.tabTitle(app, tab)}{single ? '' : ' — arrastra para intercambiar paneles'}"
-            onpointerdown={(e) => !(e.target as HTMLElement).closest("input") && !single && startDrag(e, { kind: "pane", id: pane.id, label: model.tabTitle(app, tab) })}
+            data-drop-tabs={pane.id}
+            title="{model.title(app, tab)}{single ? '' : ' — arrastra para mover el panel'}"
+            onpointerdown={(e) => !(e.target as HTMLElement).closest("input") && startDrag(e, single ? { kind: "conversation", id: tab.id, label: model.title(app, tab) } : { kind: "pane", id: pane.id, label: model.title(app, tab) })}
+            oncontextmenu={(e) => { e.preventDefault(); conversationMenu(tab.id); }}
             ondblclick={() => (ui.renaming = tab.id)}
           >
             <ProviderIcon providerId={tab.providerId} favicon={tab.favicon} size={15} />
             {#if ui.renaming === tab.id && !listVisible}
               <RenameField id={tab.id} />
             {:else}
-              <span class="ellipsis">{model.tabTitle(app, tab)}</span>
+              <span class="ellipsis">{model.title(app, tab)}</span>
             {/if}
           </div>
         {/if}
@@ -117,7 +122,7 @@
             <Icon name={origin.secure ? "lock" : "warning"} size={11} /><span class="ellipsis">{origin.host}</span>
           </button>
         {/if}
-        {#if !horizontal}<span class="grow"></span>{/if}
+        {#if !stacked}<span class="grow"></span>{/if}
 
         {#if toastHere}<Toast inline />{/if}
 
@@ -134,13 +139,13 @@
           </div>
         {/if}
         {#if !single}
-          <button class="icon" title={expanded ? "Restaurar distribución" : "Expandir panel"} aria-label={expanded ? "Restaurar distribución" : "Expandir panel"} onclick={() => model.toggleExpand(model.activeWorkspace(app), pane.id)}>
+          <button class="icon" title={expanded ? "Restaurar distribución" : "Expandir panel"} aria-label={expanded ? "Restaurar distribución" : "Expandir panel"} onclick={() => model.toggleExpand(main, pane.id)}>
             <Icon name={expanded ? "restore" : "expand"} size={14} />
           </button>
         {/if}
         <button class="icon" title="Opciones del panel" aria-label="Opciones del panel" onclick={() => paneMenu(pane.id)}><Icon name="more" size={15} /></button>
         {#if !single}
-          <button class="icon" title="Cerrar panel (conserva las pestañas)" aria-label="Cerrar panel" onclick={() => store.closePane(pane.id)}><Icon name="close" size={15} /></button>
+          <button class="icon" title="Cerrar panel (las conversaciones pasan al de al lado)" aria-label="Cerrar panel" onclick={() => store.closePane(pane.id)}><Icon name="close" size={15} /></button>
         {/if}
       {/if}
     </header>
@@ -160,12 +165,9 @@
           <button class="secondary" onclick={() => store.tabAction(tab.id, "reload")}>Reintentar</button>
         {:else}
           <ProviderIcon providerId={tab.providerId} favicon={tab.favicon} size={28} />
-          <p class="ellipsis">{ui.waitingRemote[tab.id] ? "Conectando con tu PC…" : model.tabTitle(app, tab)}</p>
+          <p class="ellipsis">{ui.waitingRemote[tab.id] ? "Conectando con tu PC…" : model.title(app, tab)}</p>
         {/if}
       </div>
-    {/if}
-    {#if target}
-      <div class="dropzone {target}"><span>{DROP_LABEL[target]}</span></div>
     {/if}
   </div>
 </section>
@@ -198,10 +200,6 @@
   @container head (max-width: 560px) { .tabstrip ~ .origin:not(.foreign), .tabstrip ~ .nav, .tabstrip ~ .zoom { display: none; } }
   @container head (max-width: 380px) { .nav, .origin:not(.foreign), .zoom { display: none; } }
   @container head (max-width: 250px) { .origin, header > .icon[aria-label="Cerrar panel"], header > .icon[aria-label="Expandir panel"] { display: none; } }
-  .dropzone { position: absolute; inset: var(--space-2); display: grid; place-items: center; background: var(--accent-soft); border: var(--line) solid var(--accent); border-radius: var(--radius-l); pointer-events: none; transition: inset var(--medium) var(--ease); }
-  .dropzone span { padding: var(--space-1) var(--space-3); border-radius: var(--radius); background: var(--bg-overlay); font-size: var(--text-s); }
-  .dropzone.left { right: 50%; }
-  .dropzone.right { left: 50%; }
-  .dropzone.top { bottom: 50%; }
-  .dropzone.bottom { top: 50%; }
+  header.marked { background: var(--accent-soft); box-shadow: inset 0 0 0 var(--line) var(--accent); }
+  .grip { display: grid; place-items: center; flex: none; width: 14px; height: var(--control); color: var(--text-faint); cursor: grab; }
 </style>

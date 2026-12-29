@@ -2,6 +2,15 @@
 
 Nada de esta lista está verificado: necesita tus cuentas, tu hardware o ratón y teclado reales.
 
+## Nuevo en 0.3
+- [ ] Al abrir 0.3 siguen tus pestañas y sesiones, con la distribución como mosaico.
+- [ ] Arrastrar con tu ratón conversaciones reales: que la imagen de fondo y la previsualización no tarden.
+- [ ] Mover una conversación mientras responde: debe seguir respondiendo.
+- [ ] Mover la sesión de Claude Code a otro mosaico y seguir usando Remote Control.
+- [ ] Menús nativos de pestaña, mosaico, conversación y panel: probar cada entrada.
+- [ ] Ctrl+1…9 y Ctrl+AvPág con el foco dentro de una conversación.
+- [ ] Maximizar, pantalla completa, escala 100 % / 150 % y segundo monitor.
+
 ## Nuevo en 0.2
 - [ ] Al abrir 0.2 siguen tus pestañas, espacios y sesiones iniciadas.
 - [ ] Buscador y configuración sobre conversaciones reales: que la imagen de fondo aparezca y no tarde.

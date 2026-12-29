@@ -1,7 +1,7 @@
 // Puntuación del buscador global. Solo mira títulos, nombres y direcciones que la
 // aplicación ya guarda: nunca el contenido de las páginas.
 
-export type Group = "tabs" | "actions" | "providers" | "workspaces" | "closed";
+export type Group = "tabs" | "mosaics" | "actions" | "providers" | "workspaces" | "closed";
 
 export interface Entry {
   group: Group;
@@ -33,7 +33,7 @@ export function score(query: string, label: string, extra = ""): number {
  * puntuación respetando el orden de entrada en los empates.
  */
 export function rank<T extends Entry>(query: string, entries: T[], limit = 8): { group: Group; items: T[] }[] {
-  const order: Group[] = ["tabs", "actions", "providers", "workspaces", "closed"];
+  const order: Group[] = ["tabs", "mosaics", "actions", "providers", "workspaces", "closed"];
   return order
     .map((group) => {
       const scored = entries

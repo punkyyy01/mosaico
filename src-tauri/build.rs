@@ -2,6 +2,7 @@
 const COMMANDS: &[&str] = &[
     "state_load",
     "state_save",
+    "state_preserve",
     "views_sync",
     "view_action",
     "view_navigate",

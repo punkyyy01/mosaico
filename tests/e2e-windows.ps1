@@ -1,5 +1,5 @@
 # Utilidad de la prueba de extremo a extremo: inspecciona y mueve SOLO la ventana del proceso indicado.
-param([int]$Id, [ValidateSet('list','minimize','restore','visible','move','rect','f6','menu2')][string]$Action = 'list')
+param([int]$Id, [ValidateSet('list','minimize','restore','visible','move','rect','f6','menu','size')][string]$Action = 'list', [int]$N = 2, [int]$W = 1400, [int]$Ht = 900)
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class C {
@@ -30,6 +30,14 @@ public static class C {
      return;
    }
  }
+ [DllImport("user32.dll")] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+ // Menu emergente abierto por ese proceso; las teclas van a el aunque la app no tenga el primer plano.
+ public static IntPtr Menu(int pid) {
+   for (IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32768", null); h != IntPtr.Zero; h = FindWindowEx(IntPtr.Zero, h, "#32768", null)) {
+     int p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) return h;
+   }
+   return IntPtr.Zero;
+ }
  public struct R { public int L, T, Ri, B; }
  // MainWindowHandle no sirve con la ventana oculta: se busca por proceso y titulo.
  public static IntPtr Find(int pid) {
@@ -54,7 +62,9 @@ switch ($Action) {
   'minimize' { [void][C]::ShowWindow($h, 6) }
   'restore'  { [void][C]::ShowWindow($h, 9) }
   'visible'  { [C]::IsWindowVisible($h) }
-  'menu2'    { foreach ($key in 0x28, 0x28, 0x0D) { [void][C]::PostMessage($h, 0x100, [IntPtr]$key, [IntPtr]::Zero); Start-Sleep -Milliseconds 150 } }
+  # N-ésima entrada habilitada o no del menú abierto (los separadores no cuentan).
+  'menu'     { $m = [C]::Menu($Id); if ($m -eq [IntPtr]::Zero) { $m = $h }; foreach ($key in (@(0x28) * $N) + 0x0D) { [void][C]::PostMessage($m, 0x100, [IntPtr]$key, [IntPtr]::Zero); Start-Sleep -Milliseconds 120 } }
+  'size'     { [void][C]::SetWindowPos($h, [IntPtr]::Zero, 60, 40, $W, $Ht, 0x14) }
   'f6'       { [C]::PressF6($h) }
   'move'     { [void][C]::SetWindowPos($h, [IntPtr]::Zero, 120, 90, 1400, 900, 0x14) }
   'rect'     { $r = New-Object C+R; [void][C]::GetWindowRect($h, [ref]$r); "$($r.L),$($r.T),$($r.Ri - $r.L),$($r.B - $r.T)" }

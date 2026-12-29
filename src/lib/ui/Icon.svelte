@@ -2,6 +2,7 @@
   // Iconos de Lucide (ISC). Se importan uno a uno para no incluir la biblioteca entera.
   import back from "@lucide/svelte/icons/arrow-left";
   import forward from "@lucide/svelte/icons/arrow-right";
+  import grip from "@lucide/svelte/icons/grip-vertical";
   import check from "@lucide/svelte/icons/check";
   import chevronDown from "@lucide/svelte/icons/chevron-down";
   import chevronUp from "@lucide/svelte/icons/chevron-up";
@@ -41,7 +42,7 @@
   import warning from "@lucide/svelte/icons/triangle-alert";
 
   const ICONS = {
-    back, forward, check, chevronDown, chevronUp, close, splitRight, copy, performance, external, eye, eyeOff,
+    grip, back, forward, check, chevronDown, chevronUp, close, splitRight, copy, performance, external, eye, eyeOff,
     focus, globe, history, info, keyboard, layers, lock, expand, restore, moon, more, navigation, newChat,
     palette, panels, pin, plus, reload, splitDown, search, settings, shield, sidebar, sliders, star, audio, warning,
   };

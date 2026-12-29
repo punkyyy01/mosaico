@@ -1,4 +1,4 @@
-# Limitaciones conocidas (0.2.0-alpha.2)
+# Limitaciones conocidas (0.3.0-alpha.3)
 
 ## Proveedores y navegador integrado
 
@@ -25,6 +25,17 @@
 - En paneles estrechos la cabecera retira controles; siguen en el menú «···».
 - En ventanas de menos de unos 900 px conviene usar la barra compacta (no se activa sola).
 
+## Mosaicos
+
+- Un panel mide como mínimo 280×190. Un movimiento que no quepa se rechaza; con dos mosaicos grandes
+  hace falta una ventana más alta o ancha, u ocultar la barra lateral.
+- Si la ventana se hace más pequeña que el mínimo del mosaico, los paneles se encogen en proporción;
+  no hay desplazamiento.
+- Al recuperar algo cerrado la página se carga de nuevo: vuelven dirección y distribución, no el
+  historial ni el texto sin enviar.
+- El arrastre es con ratón o lápiz. Con teclado se reorganiza desde los menús y el buscador.
+- No se arrastra hacia fuera de la ventana: no hay ventanas separadas.
+
 ## Suspensión y memoria
 
 - Suspender usa `TrySuspend`: conserva la página, pausa sus scripts; el motor puede negarse.
@@ -37,7 +48,7 @@
 
 ## Sistema
 
-- Ejecutable sin firmar y sin instalador; no hay actualizaciones automáticas.
+- Instalador y ejecutable sin firmar; no hay actualizaciones automáticas.
 - Tamaño y posición de la ventana se guardan en `%APPDATA%\dev.local.mosaico`, también si se usa
   `MOSAICO_DATA_DIR`. Probado en un solo monitor, al 125 %.
 - WebView2 es un componente de Microsoft con sus propios ajustes de diagnóstico y SmartScreen;

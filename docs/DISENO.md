@@ -1,4 +1,4 @@
-# Sistema de diseño (0.2)
+# Sistema de diseño
 
 ## Dirección
 Escritorio cálido y oscuro, superficies continuas y separadores de 1 px. Las páginas de los
@@ -31,6 +31,13 @@ sitio o su inicial. Sin emojis como iconografía.
 - Animaciones solo de opacidad y posición corta. La barra lateral no anima su anchura: obligaría a
   redimensionar las vistas web en cada fotograma.
 - Con «reducir movimiento» en Windows las duraciones valen 0.
+
+## Mosaicos y arrastre
+- El icono de un mosaico se dibuja desde su árbol real (`LayoutIcon`); sin emojis.
+- La barra de pestañas internas solo existe con dos o más; con una, la cabecera es el título.
+- El destino se ve antes de soltar: rectángulos finales (discontinuos; en acento los que reciben lo
+  arrastrado), línea de inserción en listas y una etiqueta que dice lo que va a pasar.
+- Los destinos de otros espacios ocupan el pie de la barra para no tapar ni mover la lista.
 
 ## Superponer sobre páginas
 Las vistas web son ventanas nativas y tapan el HTML. Los menús son nativos. Para buscador,

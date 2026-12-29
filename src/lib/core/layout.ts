@@ -1,5 +1,5 @@
-// Geometría de paneles: función pura árbol + rectángulo -> rectángulos.
-import type { Direction, Node } from "./types";
+// Geometría de paneles: funciones puras sobre el árbol de distribución.
+import type { Direction, Node, Pane } from "./types";
 
 export interface Rect {
   x: number;
@@ -25,6 +25,12 @@ export const MIN_PANE = { width: 280, height: 190 };
 export const GAP = 5;
 /** Alto de la cabecera de cada panel; coincide con --header. */
 export const PANE_HEADER = 40;
+/** Franja junto al borde de la superficie que divide la distribución completa. */
+export const EDGE = 22;
+
+export function panesOf(node: Node): Pane[] {
+  return node.type === "pane" ? [node] : [...panesOf(node.a), ...panesOf(node.b)];
+}
 
 export function minSize(node: Node): { width: number; height: number } {
   if (node.type === "pane") return MIN_PANE;
@@ -33,6 +39,19 @@ export function minSize(node: Node): { width: number; height: number } {
   return node.dir === "row"
     ? { width: a.width + b.width + GAP, height: Math.max(a.height, b.height) }
     : { width: Math.max(a.width, b.width), height: a.height + b.height + GAP };
+}
+
+export function fits(node: Node, area: Rect): boolean {
+  const min = minSize(node);
+  return min.width <= area.width && min.height <= area.height;
+}
+
+/** Cuántas columnas (`row`) o filas (`column`) ocupa un subárbol. */
+export function span(node: Node, dir: Direction): number {
+  if (node.type === "pane") return 1;
+  const a = span(node.a, dir);
+  const b = span(node.b, dir);
+  return node.dir === dir ? a + b : Math.max(a, b);
 }
 
 /** Tamaño de `a` respetando mínimos; si no caben, se reparte en proporción a ellos. */
@@ -76,16 +95,32 @@ export function computeLayout(root: Node, rect: Rect): { panes: PaneBox[]; split
   return { panes, splitters };
 }
 
+/** Rectángulos en una cuadrícula unitaria, para el icono de distribución. */
+export function miniLayout(node: Node, rect: Rect = { x: 0, y: 0, width: 1, height: 1 }): Rect[] {
+  if (node.type === "pane") return [rect];
+  const r = Math.min(0.75, Math.max(0.25, node.ratio));
+  return node.dir === "row"
+    ? [
+        ...miniLayout(node.a, { ...rect, width: rect.width * r }),
+        ...miniLayout(node.b, { ...rect, x: rect.x + rect.width * r, width: rect.width * (1 - r) }),
+      ]
+    : [
+        ...miniLayout(node.a, { ...rect, height: rect.height * r }),
+        ...miniLayout(node.b, { ...rect, y: rect.y + rect.height * r, height: rect.height * (1 - r) }),
+      ];
+}
+
 export function canSplit(pane: Rect, dir: Direction): boolean {
   return dir === "row" ? pane.width >= MIN_PANE.width * 2 + GAP : pane.height >= MIN_PANE.height * 2 + GAP;
 }
 
-export type DropZone = "center" | "left" | "right" | "top" | "bottom";
+export type Side = "left" | "right" | "top" | "bottom";
+export type DropZone = "center" | Side;
 
 export function dropZone(rect: Rect, x: number, y: number): DropZone {
   const fx = (x - rect.x) / rect.width;
   const fy = (y - rect.y) / rect.height;
-  const edges: [DropZone, number][] = [
+  const edges: [Side, number][] = [
     ["left", fx],
     ["right", 1 - fx],
     ["top", fy],
@@ -93,4 +128,17 @@ export function dropZone(rect: Rect, x: number, y: number): DropZone {
   ];
   const [zone, distance] = edges.reduce((best, e) => (e[1] < best[1] ? e : best));
   return distance < 0.25 ? zone : "center";
+}
+
+/** Borde exterior de la superficie bajo el puntero, si está en la franja. */
+export function outerZone(area: Rect, x: number, y: number): Side | null {
+  if (x < area.x || y < area.y || x > area.x + area.width || y > area.y + area.height) return null;
+  const distances: [Side, number][] = [
+    ["left", x - area.x],
+    ["right", area.x + area.width - x],
+    ["top", y - area.y],
+    ["bottom", area.y + area.height - y],
+  ];
+  const [side, distance] = distances.reduce((best, e) => (e[1] < best[1] ? e : best));
+  return distance <= EDGE ? side : null;
 }

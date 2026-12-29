@@ -1,3 +1,51 @@
+# Resultados de 0.3.0-alpha.3 (29-12-2026)
+
+## Pruebas automáticas
+
+| Conjunto | Resultado |
+|---|---|
+| Rust (`build.ps1 test`) | 14/14 |
+| TypeScript (`npm test`), con 60 000 operaciones aleatorias e invariantes | 38/38 |
+| Mosaicos sobre el `.exe` (`node tests/e2e-mosaic.mjs`) | 42/42 |
+| General sobre el `.exe` (`node tests/e2e.mjs`) | 76/77 |
+| `svelte-check` | 0 errores, avisos de obsolescencia |
+
+La única que falla es «Duplicar» desde el menú nativo: el menú se abre (se capturaron los de pestaña,
+mosaico y conversación), pero ignora las teclas simuladas cuando la ventana de prueba no está en
+primer plano. Pasó en las primeras ejecuciones del día. «Renombrar» falló una vez de forma aislada.
+
+`e2e-mosaic.mjs` organiza 15 conversaciones con gestos de ratón sobre un servidor local y comprueba
+que las 15 vistas conservan marca, texto sin enviar y posición de desplazamiento tras los
+movimientos (no se recrean). Claude Code se prueba con un sustituto de `claude.exe`: **Remote
+Control real no se ha vuelto a comprobar**. Sin probar: 100 %, 150 %, pantalla completa, segundo
+monitor. `visual.mjs` no se ejecutó en esta etapa.
+
+Fallos que encontraron las pruebas y se corrigieron: ids repetidos al duplicar un mosaico; un panel
+vacío al dividir en una pestaña no visible; el destino se quedaba en la fila anterior al arrastrar
+entre filas iguales; los paneles de arriba no se podían intercambiar; los destinos de otros espacios
+tapaban las últimas filas; combinar dos mosaicos que no cabían al lado no probaba a apilarlos.
+
+## Rendimiento
+
+Windows 11 Pro 26200, Ryzen 5 7535HS, 15,3 GB, escala 125 %. Una ejecución por escenario.
+
+| Escenario (portadas públicas, sin sesión) | Memoria 0.2 | Memoria 0.3 | CPU 0.3 |
+|---|---|---|---|
+| Sin pestañas | 99 MB | 96 MB | 0,6 % |
+| 1 pestaña (ChatGPT) | 192 MB | 184 MB | 2,1 % |
+| 4 pestañas, 1 visible | 680 MB | 714 MB | 14,8 % |
+| Las mismas, 3 suspendidas | 340 MB | 340 MB | 2,0 % |
+| Mosaico 2×2 | 913 MB | 947 MB | 32,6 % |
+
+Memoria = conjunto de trabajo privado; CPU en % de un núcleo y muy sensible a lo que estén haciendo
+las portadas en ese momento. Interfaz lista en 0,81–1,02 s (0.2: 0,52–0,87 s).
+
+Con páginas locales: cambiar de mosaico 21–27 ms de media hasta tener los paneles; un paso al
+redimensionar 16–20 ms de mediana, 38–46 ms en el percentil 90. `mosaico.exe` 4,97 MB; instalador
+2,0 MB.
+
+---
+
 # Resultados de 0.2.0-alpha.2 (29-12-2026)
 
 ## Pruebas automáticas

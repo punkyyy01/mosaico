@@ -43,6 +43,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::state_load,
             commands::state_save,
+            commands::state_preserve,
             commands::views_sync,
             commands::view_action,
             commands::view_navigate,

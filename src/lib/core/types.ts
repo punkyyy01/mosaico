@@ -5,13 +5,13 @@ export interface Provider {
   color: string;
 }
 
-export interface Tab {
+/** Una conversación. Su id identifica también su WebView y no cambia al moverla. */
+export interface Conversation {
   id: string;
   providerId: string;
   url: string;
   title: string;
   customTitle: string | null;
-  pinned: boolean;
   zoom: number;
   neverSuspend: boolean;
   lastActive: number;
@@ -21,6 +21,7 @@ export interface Tab {
 export interface Pane {
   type: "pane";
   id: string;
+  /** Pestañas internas (ids de conversación). */
   tabs: string[];
   active: string | null;
 }
@@ -39,22 +40,43 @@ export interface Split {
 
 export type Node = Pane | Split;
 
-export interface Workspace {
+/**
+ * Pestaña principal. Con una conversación es una pestaña individual; con varias, un
+ * mosaico. No hay dos tipos: solo cambia lo que contiene el árbol.
+ */
+export interface MainTab {
   id: string;
-  name: string;
-  color: string;
-  icon: string;
+  /** Nombre puesto por el usuario a un mosaico. */
+  name: string | null;
+  pinned: boolean;
+  /** Plegado en la barra lateral. */
+  collapsed: boolean;
   root: Node;
   activePane: string;
   expandedPane: string | null;
 }
 
-export interface ClosedTab {
-  tab: Tab;
-  workspaceId: string;
-  paneId: string;
-  index: number;
+export interface Workspace {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  tabs: MainTab[];
+  activeTab: string | null;
 }
+
+export type ClosedItem =
+  | {
+      kind: "conversation";
+      conversation: Conversation;
+      workspaceId: string;
+      mainId: string;
+      paneId: string;
+      index: number;
+      mainIndex: number;
+      pinned: boolean;
+    }
+  | { kind: "mosaic"; main: MainTab; conversations: Conversation[]; workspaceId: string; index: number };
 
 export interface Settings {
   startup: "restore" | "fresh";
@@ -71,8 +93,8 @@ export interface Settings {
   remoteControl: boolean;
   /** null = %USERPROFILE%\\dev\\remoto. */
   remoteFolder: string | null;
+  /** `vertical`: pestañas en la barra lateral; `horizontal`: en una tira superior. */
   tabLayout: "vertical" | "horizontal";
-  tabGrouping: "pane" | "provider";
   /** Orden elegido; los que no aparecen van al final. */
   providerOrder: string[];
   hiddenProviders: string[];
@@ -80,13 +102,13 @@ export interface Settings {
 }
 
 export interface AppState {
-  version: 1;
-  /** Revisión del contenido dentro del formato 1 (2 = Mosaico 0.2). */
+  version: 2;
+  /** 3 = Mosaico 0.3. */
   revision: number;
   workspaces: Workspace[];
   activeWorkspace: string;
-  tabs: Record<string, Tab>;
-  closed: ClosedTab[];
+  conversations: Record<string, Conversation>;
+  closed: ClosedItem[];
   customProviders: Provider[];
   settings: Settings;
   sidebar: { visible: boolean; width: number; compact: boolean };

@@ -9,7 +9,7 @@
     "core:event:allow-unlisten",
     "core:menu:default",
     "allow-state-load",
-    "allow-state-save",
+    "allow-state-save", "allow-state-preserve",
     "allow-views-sync",
     "allow-view-action",
     "allow-view-navigate",

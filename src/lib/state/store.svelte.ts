@@ -2,8 +2,8 @@
 import * as model from "../core/model";
 import { normalizeUrl, orderedProviders, providerOf } from "../core/providers";
 import { ACTIONS, type ActionId } from "../core/shortcuts";
-import { canSplit, computeLayout, PANE_HEADER, type Rect } from "../core/layout";
-import type { AppState, Direction } from "../core/types";
+import { canSplit, computeLayout, fits, PANE_HEADER, type Rect, type Side } from "../core/layout";
+import type { AppState, MainTab } from "../core/types";
 import * as bridge from "../platform/bridge";
 
 export interface TabRuntime {
@@ -27,6 +27,7 @@ export const app: AppState = $state(model.createState());
 export const runtime: Record<string, TabRuntime> = $state({});
 export const ui = $state({
   ready: false,
+  loadError: null as string | null,
   overlay: null as "settings" | "search" | null,
   settingsSection: "general",
   focusMode: false,
@@ -37,6 +38,8 @@ export const ui = $state({
   shots: {} as Record<string, string>,
   dialog: null as Dialog,
   dragging: false,
+  /** Pestaña principal que se previsualiza durante un arrastre, sin activarla. */
+  peek: null as string | null,
   renaming: null as string | null,
   toast: null as { id: number; text: string; action?: { label: string; run: () => void } } | null,
   /** Zona donde se colocan los paneles, en píxeles CSS de la ventana. */
@@ -119,12 +122,16 @@ const report = (error: unknown) => toast(String(error));
 
 // ---------- Disposición ----------
 
+/** La pestaña principal en pantalla: la activa o la que se previsualiza. */
+export function visibleMain(): MainTab | null {
+  return (ui.peek && model.locateMain(app, ui.peek)?.main) || model.activeMain(model.activeWorkspace(app));
+}
+
 export function visibleLayout() {
-  const workspace = model.activeWorkspace(app);
-  const expanded = workspace.expandedPane
-    ? model.panesOf(workspace.root).find((p) => p.id === workspace.expandedPane)
-    : null;
-  return computeLayout(expanded ?? workspace.root, ui.area);
+  const main = visibleMain();
+  if (!main) return { panes: [], splitters: [] };
+  const expanded = main.expandedPane ? model.panesOf(main.root).find((p) => p.id === main.expandedPane) : null;
+  return computeLayout(expanded ?? main.root, ui.area);
 }
 
 export function contentRect(pane: Rect): Rect {
@@ -134,16 +141,17 @@ export function contentRect(pane: Rect): Rect {
 
 export function visibleViews(): bridge.ViewSpec[] {
   ui.viewEpoch; // dependencia reactiva
-  if (!ui.ready || ui.covered || ui.area.width <= 0) return [];
-  const panes = model.panesOf(model.activeWorkspace(app).root);
+  const main = visibleMain();
+  if (!ui.ready || ui.covered || !main || ui.area.width <= 0) return [];
+  const panes = model.panesOf(main.root);
   const k = ui.dpr;
   return visibleLayout().panes.flatMap((box) => {
     const id = panes.find((p) => p.id === box.id)?.active;
-    const tab = id ? app.tabs[id] : null;
-    if (!tab || ui.waitingRemote[tab.id]) return [];
+    const c = id ? app.conversations[id] : null;
+    if (!c || ui.waitingRemote[c.id]) return [];
     const r = contentRect(box.rect);
     if (r.width < 1 || r.height < 1) return [];
-    return [{ id: tab.id, url: tab.url, zoom: tab.zoom, rect: { x: r.x * k, y: r.y * k, width: r.width * k, height: r.height * k } }];
+    return [{ id: c.id, url: c.url, zoom: c.zoom, rect: { x: r.x * k, y: r.y * k, width: r.width * k, height: r.height * k } }];
   });
 }
 
@@ -172,17 +180,56 @@ export function focusActiveView() {
 }
 
 export function activeTabId(): string | null {
-  return model.activePane(model.activeWorkspace(app)).active;
+  return model.activeConversation(app);
 }
 
-// ---------- Pestañas ----------
+// ---------- Conversaciones ----------
 
+/** Sin `paneId` crea una pestaña principal; con él, una pestaña interna de ese panel. */
 export function newTab(providerId = app.settings.defaultProvider, paneId?: string, url?: string) {
   ui.overlay = null;
-  const before = new Set(Object.keys(app.tabs));
-  model.addTab(app, { providerId, paneId, url });
-  const id = Object.keys(app.tabs).find((key) => !before.has(key));
-  if (id && !url && providerId === "claude-code") connectRemote(id);
+  const c = model.addConversation(app, { providerId, paneId, url });
+  if (c && !url && providerId === "claude-code") connectRemote(c.id);
+  focusActiveView();
+}
+
+/** Nueva conversación en una división del panel activo. */
+export function newInSplit(providerId: string, side: Side) {
+  const main = model.activeMain(model.activeWorkspace(app));
+  if (!main) return newTab(providerId);
+  const pane = split(model.activePane(main).id, side);
+  if (pane) newTab(providerId, pane.id);
+}
+
+/** Añade un panel al lateral de un mosaico; si no cabe, entra como pestaña interna. */
+export function addToMosaic(mainId: string, providerId: string) {
+  const found = model.locateMain(app, mainId);
+  if (!found) return;
+  model.activateMain(app, mainId);
+  const main = found.main;
+  const probe = $state.snapshot(app) as AppState;
+  const pane = model.splitPane(probe, main.activePane, "right");
+  const roomy = !!pane && (ui.area.width <= 0 || fits(model.locateMain(probe, mainId)!.main.root, ui.area));
+  if (!roomy) return newTab(providerId, main.activePane);
+  newTab(providerId, model.activePane(main).id);
+  const c = model.activePane(main).tabs.at(-1)!;
+  model.move(app, { kind: "conversation", id: c }, { kind: "edge", mainId, side: "right" });
+  activate(c);
+}
+
+/** Lateral por el que combinar con otra pestaña: a la derecha y, si no cabe, debajo. */
+export function combineSide(source: model.Source, mainId: string): "right" | "bottom" {
+  const right = simulate(source, { kind: "edge", mainId, side: "right" });
+  if (!right?.tooSmall) return "right";
+  return simulate(source, { kind: "edge", mainId, side: "bottom" })?.tooSmall === false ? "bottom" : "right";
+}
+
+export const combine = (source: model.Source, mainId: string) =>
+  move(source, { kind: "edge", mainId, side: combineSide(source, mainId) });
+
+export function newMosaic() {
+  ui.overlay = null;
+  model.newMosaic(app);
   focusActiveView();
 }
 
@@ -206,10 +253,10 @@ function connectRemote(tabId: string) {
 function releaseRemote(tabId: string, problem?: string) {
   if (!ui.waitingRemote[tabId]) return;
   delete ui.waitingRemote[tabId];
-  const tab = app.tabs[tabId];
+  const tab = app.conversations[tabId];
   if (!tab) return;
   const { sessionUrl, envUrl } = ui.remote ?? {};
-  const taken = Object.values(app.tabs).some((t) => t.id !== tabId && t.url === sessionUrl);
+  const taken = Object.values(app.conversations).some((t) => t.id !== tabId && t.url === sessionUrl);
   const url = taken ? (envUrl ?? sessionUrl) : (sessionUrl ?? envUrl);
   if (url) tab.url = url;
   else if (problem) toast(problem);
@@ -230,9 +277,15 @@ export function setRemote(enabled: boolean, folder = app.settings.remoteFolder) 
   else bridge.remoteStop().catch(report);
 }
 
-export function activate(tabId: string) {
+export function activate(id: string) {
   ui.overlay = null;
-  model.activateTab(app, tabId);
+  model.activate(app, id);
+  focusActiveView();
+}
+
+export function activateMain(id: string) {
+  ui.overlay = null;
+  model.activateMain(app, id);
   focusActiveView();
 }
 
@@ -241,33 +294,55 @@ function discardView(id: string) {
   bridge.viewClose(id).catch(report);
 }
 
-export function closeTab(tabId: string, force = false) {
-  const tab = app.tabs[tabId];
-  if (!tab) return;
-  if (!force && rt(tabId).downloads > 0) {
-    ui.dialog = {
-      kind: "confirm",
-      title: "Hay una descarga en curso",
-      message: "Si cierras la pestaña, la descarga puede cancelarse.",
-      confirm: "Cerrar igualmente",
-      run: () => closeTab(tabId, true),
-    };
-    return;
-  }
-  model.closeTab(app, tabId);
-  discardView(tabId);
-  toast("Pestaña cerrada", { label: "Deshacer", run: () => reopen(0) });
+/** Cerrar con una descarga en marcha pide confirmación. */
+function guardDownloads(ids: string[], run: () => void, force: boolean) {
+  if (force || !ids.some((id) => rt(id).downloads > 0)) return run();
+  ui.dialog = {
+    kind: "confirm",
+    title: "Hay una descarga en curso",
+    message: "Si cierras, la descarga puede cancelarse.",
+    confirm: "Cerrar igualmente",
+    run,
+  };
 }
 
-export function closeOtherTabs(tabId: string) {
-  const ids = model.closeOthers(app, tabId);
-  ids.forEach(discardView);
-  if (ids.length) toast(ids.length === 1 ? "1 pestaña cerrada" : `${ids.length} pestañas cerradas`);
-  focusActiveView();
+export function closeTab(id: string, force = false) {
+  if (!app.conversations[id]) return;
+  guardDownloads([id], () => {
+    model.closeConversation(app, id);
+    discardView(id);
+    toast("Conversación cerrada", { label: "Deshacer", run: () => reopen(0) });
+    focusActiveView();
+  }, force);
+}
+
+export function closeMain(mainId: string, force = false) {
+  const main = model.locateMain(app, mainId)?.main;
+  if (!main) return;
+  const ids = model.conversationsOf(main.root);
+  guardDownloads(ids, () => {
+    model.closeMain(app, mainId).forEach(discardView);
+    if (ids.length) toast(ids.length === 1 ? "Conversación cerrada" : `Mosaico cerrado (${ids.length} conversaciones)`, { label: "Deshacer", run: () => reopen(0) });
+    focusActiveView();
+  }, force);
+}
+
+/** Cierra las demás pestañas principales sin fijar del espacio. */
+export function closeOtherMains(mainId: string) {
+  const found = model.locateMain(app, mainId);
+  if (!found) return;
+  const others = found.workspace.tabs.filter((t) => t.id !== mainId && !t.pinned);
+  guardDownloads(others.flatMap((t) => model.conversationsOf(t.root)), () => {
+    model.activateMain(app, mainId);
+    const ids = others.map((t) => t.id).flatMap((id) => model.closeMain(app, id));
+    ids.forEach(discardView);
+    if (ids.length) toast(ids.length === 1 ? "1 conversación cerrada" : `${ids.length} conversaciones cerradas`);
+    focusActiveView();
+  }, false);
 }
 
 export function copyLink(tabId: string) {
-  const tab = app.tabs[tabId];
+  const tab = app.conversations[tabId];
   if (tab) bridge.copyText(tab.url).then(() => toast("Enlace copiado"), report);
 }
 
@@ -299,21 +374,20 @@ export function toggleFavorite(id: string) {
 }
 
 export function reopen(index = 0) {
-  if (!model.reopenTab(app, index)) toast("No hay pestañas cerradas.");
+  if (!model.reopen(app, index)) toast("No hay nada que recuperar.");
   focusActiveView();
 }
 
 /** Libera la memoria de una pestaña sin cerrarla; se recarga al volver a ella. */
 export function unload(tabId: string) {
-  const pane = model.locateTab(app, tabId)?.pane;
-  if (pane?.active === tabId) return toast("Cambia a otra pestaña antes de liberar su memoria.");
+  if (visibleViews().some((v) => v.id === tabId)) return toast("Cambia a otra pestaña antes de liberar su memoria.");
   discardView(tabId);
 }
 
 export function navigate(tabId: string, input: string) {
   const url = normalizeUrl(input);
   if (!url) return toast("Dirección no válida: solo se admiten páginas web (http/https).");
-  app.tabs[tabId].url = url;
+  app.conversations[tabId].url = url;
   bridge.viewNavigate(tabId, url).catch(report);
   focusActiveView();
 }
@@ -324,36 +398,80 @@ export function tabAction(tabId: string, action: string) {
 }
 
 export function openInBrowser(tabId: string) {
-  const tab = app.tabs[tabId];
+  const tab = app.conversations[tabId];
   if (tab) bridge.openExternal(tab.url).catch(report);
 }
 
-// ---------- Paneles y espacios ----------
+// ---------- Paneles, mosaicos y espacios ----------
 
-export function split(paneId: string, dir: Direction, before = false) {
+export function split(paneId: string, side: Side) {
+  const main = model.locatePane(app, paneId)?.main;
+  if (!main) return null;
   const box = visibleLayout().panes.find((p) => p.id === paneId);
-  const workspace = model.activeWorkspace(app);
-  if (workspace.expandedPane) workspace.expandedPane = null;
-  else if (box && !canSplit(box.rect, dir)) {
+  if (main.expandedPane) main.expandedPane = null;
+  else if (box && !canSplit(box.rect, side === "left" || side === "right" ? "row" : "column")) {
     toast("No hay sitio para otro panel aquí: agranda la ventana u oculta la barra lateral.");
     return null;
   }
-  return model.splitPane(app, paneId, dir, before);
+  return model.splitPane(app, paneId, side);
 }
 
 export function closePane(paneId: string) {
   model.closePane(app, paneId);
+  focusActiveView();
+}
+
+/** Pestaña principal en la que terminaría lo que se suelta. */
+function destinationMain(state: AppState, destination: model.Destination): MainTab | null {
+  if (destination.kind === "edge") return model.locateMain(state, destination.mainId)?.main ?? null;
+  if (destination.kind === "list") return null;
+  return model.locatePane(state, destination.paneId)?.main ?? null;
+}
+
+/** Aplica el movimiento a una copia: sirve de previsualización y de comprobación previa. */
+export function simulate(source: model.Source, destination: model.Destination) {
+  const copy = $state.snapshot(app) as AppState;
+  if (!model.move(copy, source, destination)) return null;
+  const main = destinationMain(copy, destination);
+  const before = destinationMain($state.snapshot(app) as AppState, destination);
+  // No se admite dejar paneles por debajo del tamaño usable (salvo que ya lo estuvieran).
+  const tooSmall = !!main && ui.area.width > 0 && !fits(main.root, ui.area) && (!before || fits(before.root, ui.area));
+  return { state: copy, main, tooSmall };
+}
+
+/** Conversación que debe quedar a la vista tras mover `source`. */
+function leadOf(source: model.Source): string | null {
+  if (source.kind === "conversation") return source.id;
+  const node = source.kind === "pane" ? model.locatePane(app, source.id)?.pane : model.locateMain(app, source.id)?.main.root;
+  if (!node) return null;
+  const main = source.kind === "main" ? model.locateMain(app, source.id)!.main : null;
+  return (main ? model.activePane(main).active : null) ?? model.conversationsOf(node)[0] ?? null;
+}
+
+/** `reveal`: mostrar el resultado. Reordenar o enviar a otro espacio no cambia lo que se ve. */
+export function move(source: model.Source, destination: model.Destination, reveal = true) {
+  const plan = simulate(source, destination);
+  if (!plan) return false;
+  if (plan.tooSmall) {
+    toast("No caben tantos paneles aquí: agranda la ventana u oculta la barra lateral.");
+    return false;
+  }
+  const lead = leadOf(source);
+  model.move(app, source, destination);
+  if (reveal && lead) model.activate(app, lead);
+  focusActiveView();
+  return true;
 }
 
 export function removeWorkspace(id: string) {
   const workspace = app.workspaces.find((w) => w.id === id);
   if (!workspace) return;
   if (app.workspaces.length === 1) return toast("Debe existir al menos un espacio.");
-  const count = model.panesOf(workspace.root).reduce((n, p) => n + p.tabs.length, 0);
+  const count = workspace.tabs.reduce((n, t) => n + model.conversationsOf(t.root).length, 0);
   ui.dialog = {
     kind: "confirm",
     title: `Eliminar «${workspace.name}»`,
-    message: count ? `Se cerrarán sus ${count} pestañas (podrás recuperarlas entre las cerradas).` : "El espacio está vacío.",
+    message: count ? `Se cerrarán sus ${count} conversaciones (podrás recuperarlas entre las cerradas).` : "El espacio está vacío.",
     confirm: "Eliminar",
     run: () => model.removeWorkspace(app, id).forEach(discardView),
   };
@@ -378,7 +496,7 @@ export function resetConfiguration() {
     message: "Se eliminarán espacios, pestañas, servicios personalizados y preferencias. Las sesiones iniciadas se conservan. No se puede deshacer.",
     confirm: "Restablecer",
     run: () => {
-      Object.keys(app.tabs).forEach(discardView);
+      Object.keys(app.conversations).forEach(discardView);
       Object.assign(app, model.createState());
       ui.overlay = null;
     },
@@ -412,35 +530,47 @@ export const provider = (id: string) => providerOf(id, app.customProviders);
 
 export function runAction(action: ActionId) {
   if (ui.dialog) return;
-  const workspace = model.activeWorkspace(app);
-  const pane = model.activePane(workspace);
   if (action === "search" || action === "settings") {
     return ui.overlay === action ? closeOverlay() : openOverlay(action);
   }
   if (ui.overlay) closeOverlay();
+  const main = model.activeMain(model.activeWorkspace(app));
+  const pane = main ? model.activePane(main) : null;
+  const position = /^tab([1-9])$/.exec(action);
+  if (position) {
+    model.selectMain(app, Number(position[1]) - 1);
+    return focusActiveView();
+  }
   switch (action) {
     case "newTab": return newTab();
     case "closeTab":
-      // Las fijadas no se cierran con el teclado.
-      if (pane.active && !app.tabs[pane.active].pinned) closeTab(pane.active);
-      return;
+      // Las fijadas no se cierran con el teclado. Un panel vacío se quita.
+      if (!main || main.pinned) return;
+      if (pane!.active) return closeTab(pane!.active);
+      if (model.panesOf(main.root).length > 1) return closePane(pane!.id);
+      return closeMain(main.id);
     case "reopenTab": return reopen();
-    case "nextTab": model.cycleTab(app, 1); break;
-    case "prevTab": model.cycleTab(app, -1); break;
+    case "nextTab": model.cycleMain(app, 1); break;
+    case "prevTab": model.cycleMain(app, -1); break;
+    case "nextInner": model.cycleInner(app, 1); break;
+    case "prevInner": model.cycleInner(app, -1); break;
     case "toggleSidebar":
       if (ui.focusMode) ui.focusMode = false;
       else app.sidebar.visible = !app.sidebar.visible;
       return;
     case "focusMode": ui.focusMode = !ui.focusMode; break;
     case "showAddress":
-      if (!pane.active) return;
+      if (!pane?.active) return;
       ui.focusMode = false;
       ui.addressPane = pane.id;
       bridge.shellFocus().catch(report);
       return;
-    case "splitRight": split(pane.id, "row"); return;
-    case "splitDown": split(pane.id, "column"); return;
-    case "expandPane": model.toggleExpand(workspace, pane.id); break;
+    case "splitRight":
+    case "splitDown":
+      if (pane) split(pane.id, action === "splitRight" ? "right" : "bottom");
+      else newMosaic();
+      return;
+    case "expandPane": if (main) model.toggleExpand(main, pane!.id); break;
     case "nextPane": model.cyclePane(app); break;
     case "nextWorkspace": model.cycleWorkspace(app, 1); break;
     case "prevWorkspace": model.cycleWorkspace(app, -1); break;
@@ -463,7 +593,7 @@ export function handleViewEvent({ id, kind, value }: bridge.ViewEvent) {
     } else toast("No se pudieron borrar los datos.");
     return;
   }
-  const tab = app.tabs[id];
+  const tab = app.conversations[id];
   if (!tab) return;
   const state = ensureRuntime(id);
   switch (kind) {
@@ -474,7 +604,7 @@ export function handleViewEvent({ id, kind, value }: bridge.ViewEvent) {
     case "loading": state.loading = value === true; if (value) state.error = null; break;
     case "error":
       state.error = value ? String(value) : null;
-      if (value && model.locateTab(app, id)?.pane.active === id) toast("No se pudo cargar la página", { label: "Reintentar", run: () => tabAction(id, "reload") });
+      if (value && visibleViews().some((v) => v.id === id)) toast("No se pudo cargar la página", { label: "Reintentar", run: () => tabAction(id, "reload") });
       break;
     case "history": Object.assign(state, { canBack: (value as { back: boolean }).back, canForward: (value as { forward: boolean }).forward }); break;
     case "audio": state.audio = value === true; break;
@@ -482,18 +612,26 @@ export function handleViewEvent({ id, kind, value }: bridge.ViewEvent) {
     case "suspended": state.suspended = value === true; break;
     case "suspendSkipped": state.hiddenSince = Date.now(); break;
     case "focus": {
-      const found = model.locateTab(app, id);
-      if (found) found.workspace.activePane = found.pane.id;
+      const found = model.locate(app, id);
+      if (found) found.main.activePane = found.pane.id;
       break;
     }
     case "newTab": {
-      const found = model.locateTab(app, id);
-      model.addTab(app, { providerId: tab.providerId, url: String(value), paneId: found?.pane.id, index: found ? found.index + 1 : undefined });
+      const found = model.locate(app, id);
+      if (!found) break;
+      const shown = model.activeConversation(app) === id;
+      // En un mosaico el enlace se queda en su panel; si no, va a una pestaña principal contigua.
+      const where = model.isMosaic(found.main)
+        ? { paneId: found.pane.id, index: found.index + 1 }
+        : { workspaceId: found.workspace.id, mainIndex: found.workspace.tabs.indexOf(found.main) + 1 };
+      const created = model.addConversation(app, { providerId: tab.providerId, url: String(value), activate: shown, ...where });
+      if (created && !shown) break;
+      focusActiveView();
       break;
     }
     case "shortcut": {
-      const found = model.locateTab(app, id);
-      if (found) found.workspace.activePane = found.pane.id;
+      const found = model.locate(app, id);
+      if (found) found.main.activePane = found.pane.id;
       const action = actionFor(String(value));
       if (action) runAction(action);
       break;
@@ -507,7 +645,7 @@ export function suspendIdle(now = Date.now()) {
   const minutes = app.settings.suspendMinutes;
   if (!minutes) return;
   for (const [id, state] of Object.entries(runtime)) {
-    const tab = app.tabs[id];
+    const tab = app.conversations[id];
     if (!tab || !state.loaded || state.suspended || state.hiddenSince === null) continue;
     if (tab.neverSuspend || app.settings.protectedProviders.includes(tab.providerId)) continue;
     if (state.audio || state.loading || state.downloads > 0) continue;
@@ -521,17 +659,32 @@ export async function load() {
   try {
     const { data, source } = await bridge.stateLoad();
     if (data) {
-      const restored = model.restoreState(JSON.parse(data));
-      if (restored.settings.startup === "fresh") model.startFresh(restored);
-      Object.assign(app, restored);
+      let problem = false;
+      try {
+        const { state, issues } = model.readState(JSON.parse(data));
+        problem = issues.length > 0;
+        if (problem) console.warn("Estado reparado:", issues);
+        if (state.settings.startup === "fresh") model.startFresh(state);
+        Object.assign(app, state);
+      } catch (error) {
+        problem = true;
+        console.error(error);
+      }
+      // Antes de que nada se sobrescriba, el archivo tal como estaba queda aparte.
+      if (problem) {
+        await bridge.statePreserve();
+        toast("Parte de la configuración no se pudo leer: se ha guardado una copia del archivo original.");
+      }
     }
     if (source === "backup") toast("La configuración estaba dañada: se ha recuperado la copia anterior.");
+    ui.ready = true;
   } catch (error) {
-    report(error);
+    // Sin poder leer o resguardar el estado no se arranca encima: así no se sobrescribe.
+    ui.loadError = String(error);
+    return;
   }
-  ui.ready = true;
   // Una pestaña restaurada de una sesión del PC necesita el servidor en marcha.
-  if (Object.values(app.tabs).some((t) => t.url.startsWith("https://claude.ai/code/session_"))) ensureRemote();
+  if (Object.values(app.conversations).some((t) => t.url.startsWith("https://claude.ai/code/session_"))) ensureRemote();
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;

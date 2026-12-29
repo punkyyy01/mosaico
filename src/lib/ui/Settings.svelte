@@ -91,7 +91,7 @@
     settings.protectedProviders = on ? [...settings.protectedProviders, id] : settings.protectedProviders.filter((p) => p !== id);
   }
 
-  const count = (id: string) => model.panesOf(app.workspaces.find((w) => w.id === id)!.root).reduce((n, p) => n + p.tabs.length, 0);
+  const count = (id: string) => app.workspaces.find((w) => w.id === id)!.tabs.reduce((n, t) => n + model.conversationsOf(t.root).length, 0);
 </script>
 
 <!-- Fila de preferencia: nombre, explicación opcional y control. -->
@@ -184,17 +184,10 @@
             {@render text("Posición de las pestañas")}
             <select bind:value={settings.tabLayout}>
               <option value="vertical">Verticales, en la barra lateral</option>
-              <option value="horizontal">Horizontales, sobre cada panel</option>
+              <option value="horizontal">Horizontales, sobre la superficie</option>
             </select>
           </label>
-          <label class="row">
-            {@render text("Agrupar la lista lateral", "Solo con pestañas verticales.")}
-            <select bind:value={settings.tabGrouping} disabled={settings.tabLayout !== "vertical"}>
-              <option value="pane">Por panel</option>
-              <option value="provider">Por proveedor</option>
-            </select>
-          </label>
-          <p class="note">Para dividir, arrastra una pestaña hasta un borde de un panel. Doble clic en un separador iguala los dos lados.</p>
+          <p class="note">Para combinar, arrastra una pestaña sobre otra o hasta el borde de un panel; en el centro queda como pestaña interna. Doble clic en un separador iguala los dos lados.</p>
 
         {:else if current.id === "providers"}
           <p class="note">La estrella los muestra como acceso rápido; el ojo los oculta de las listas.</p>

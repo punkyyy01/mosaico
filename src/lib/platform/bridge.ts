@@ -26,6 +26,7 @@ export interface ProcessInfo {
 
 export const stateLoad = () => invoke<{ data: string | null; source: "main" | "backup" | "none" }>("state_load");
 export const stateSave = (data: string) => invoke<void>("state_save", { data });
+export const statePreserve = () => invoke<void>("state_preserve");
 export const viewsSync = (views: ViewSpec[]) => invoke<void>("views_sync", { views });
 export const viewAction = (id: string, action: string) => invoke<void>("view_action", { id, action });
 export const viewNavigate = (id: string, url: string) => invoke<void>("view_navigate", { id, url });
