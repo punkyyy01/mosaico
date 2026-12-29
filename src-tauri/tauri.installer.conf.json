@@ -1,0 +1,21 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "punkyyy01",
+    "shortDescription": "Varios servicios de IA en una sola ventana",
+    "resources": {
+      "../build/release/WebView2Loader.dll": "WebView2Loader.dll",
+      "../LICENSE": "LICENSE.txt",
+      "../docs/TERCEROS.md": "TERCEROS.md",
+      "../docs/licencias/": "licencias/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

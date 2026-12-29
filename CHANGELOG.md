@@ -1,5 +1,10 @@
 # Cambios
 
+## Distribución — 29-12-2026
+
+- Instalador de Windows (NSIS, por usuario) publicado en GitHub Releases.
+- Licencia MIT.
+
 ## 0.2.0-alpha.2 — 2026-12-29
 
 Rediseño completo de la interfaz. Sesiones, pestañas, espacios y preferencias se conservan.

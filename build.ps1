@@ -4,13 +4,18 @@ param(
     [string]$Toolchain = (Join-Path (Split-Path $PSScriptRoot -Parent) 'investigacion-gestor-ventanas\toolchain')
 )
 $ErrorActionPreference = 'Stop'
-if (-not (Test-Path "$Toolchain\rust\bin\cargo.exe")) { throw "No se encontro el toolchain en $Toolchain (usa -Toolchain)" }
-$env:PATH = "$Toolchain\rust\bin;$Toolchain\llvm-mingw\bin;$env:PATH"
-$env:CARGO_HOME = "$PSScriptRoot\.cargo-home"
+# Sin toolchain portatil se usa el Rust instalado en el sistema (PATH).
+if (Test-Path "$Toolchain\rust\bin\cargo.exe") {
+    $env:PATH = "$Toolchain\rust\bin;$Toolchain\llvm-mingw\bin;$env:PATH"
+    $env:CARGO_HOME = "$PSScriptRoot\.cargo-home"
+    $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = 'x86_64-w64-mingw32-clang'
+} elseif (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw "No se encontro cargo: instala Rust o usa -Toolchain"
+}
 $env:CARGO_TARGET_DIR = "$PSScriptRoot\build"
-$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = 'x86_64-w64-mingw32-clang'
-# Enlaza libunwind estaticamente: el .exe no depende de DLL del toolchain.
-$env:RUSTFLAGS = '-C target-feature=+crt-static'
+# crt-static: el .exe no depende de DLL del toolchain.
+# remap-path-prefix: el binario no lleva rutas del equipo que compila.
+$env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$PSScriptRoot=mosaico") -join [char]0x1f
 
 function Invoke-Step([scriptblock]$Command) {
     & $Command
@@ -27,7 +32,12 @@ try {
         'check' { Invoke-Step { cargo check --release --features custom-protocol } }
         'build' {
             Invoke-Step { cargo build --release --features custom-protocol }
+            # Instalador: va despues porque incluye WebView2Loader.dll ya compilado.
+            Set-Location $PSScriptRoot
+            Invoke-Step { npx tauri build --features custom-protocol --config src-tauri/tauri.installer.conf.json }
             $version = (Get-Content "$PSScriptRoot\package.json" -Raw | ConvertFrom-Json).version
+            New-Item -ItemType Directory -Force "$PSScriptRoot\release" | Out-Null
+            Copy-Item "$PSScriptRoot\build\release\bundle\nsis\Mosaico_${version}_x64-setup.exe" "$PSScriptRoot\release\Mosaico-Setup-$version.exe" -Force
             $out = "$PSScriptRoot\release\Mosaico-$version"
             New-Item -ItemType Directory -Force "$out\licencias" | Out-Null
             Copy-Item "$PSScriptRoot\docs\TERCEROS.md" $out -Force
@@ -37,7 +47,9 @@ try {
             $loader = Get-ChildItem "$PSScriptRoot\build\release" -Filter WebView2Loader.dll -Recurse |
                 Where-Object { $_.FullName -match 'x64|release\\WebView2Loader' } | Select-Object -First 1
             Copy-Item $loader.FullName $out -Force
+            Copy-Item "$PSScriptRoot\LICENSE" $out -Force
             Get-ChildItem $out | Select-Object Name, Length
+            Get-Item "$PSScriptRoot\release\Mosaico-Setup-$version.exe" | Select-Object Name, Length
         }
     }
 }

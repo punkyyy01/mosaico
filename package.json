@@ -2,6 +2,7 @@
   "name": "mosaico",
   "version": "0.2.0-alpha.2",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "vite build",
@@ -16,6 +17,7 @@
     "@lobehub/icons-static-svg": "^1.107.0",
     "@lucide/svelte": "^1.96.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "~5.9.0",

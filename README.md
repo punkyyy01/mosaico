@@ -4,13 +4,16 @@ Espacio de trabajo de escritorio para usar varios servicios de IA a la vez (Chat
 Claude, Claude Code, Gemini, Perplexity y cualquier URL que añadas), en pestañas y paneles,
 con las interfaces web oficiales y tus propias cuentas. Windows 11 x64.
 
-## Usar
+## Instalar
 
-Ejecuta `release\Mosaico-0.2.0-alpha.2\mosaico.exe`. Cierra antes la versión anterior (también desde la bandeja). No necesita servidores ni instalación.
-`WebView2Loader.dll` debe estar junto al `.exe`. Requiere el runtime **Microsoft Edge WebView2**
-(incluido en Windows 11).
+1. Descarga **[Mosaico-Setup-0.2.0-alpha.2.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.2.0-alpha.2/Mosaico-Setup-0.2.0-alpha.2.exe)**.
+2. Ábrelo y sigue el asistente. Se instala solo para tu usuario, sin permisos de administrador.
+3. Abre **Mosaico** desde el menú Inicio.
 
-Al no estar firmado, SmartScreen puede avisar la primera vez.
+El instalador no está firmado: si Windows SmartScreen avisa, pulsa **Más información → Ejecutar de todas formas**.
+Usa el runtime **Microsoft Edge WebView2** (incluido en Windows 11); si faltara, el instalador lo descarga.
+
+Para desinstalar: Configuración de Windows → Aplicaciones → Mosaico.
 
 ## Claude Code Remote Control
 
@@ -64,8 +67,8 @@ Se cambian en Configuración. Solo actúan con la ventana de Mosaico enfocada.
 
 ## Compilar y probar
 
-Usa el toolchain portátil Rust + llvm-mingw (por defecto el de
-`..\investigacion-gestor-ventanas\toolchain`, en solo lectura; otro con `-Toolchain`) y Node 22+.
+Necesita Node 22+ y Rust (el instalado en el sistema, o un toolchain portátil Rust + llvm-mingw
+indicado con `-Toolchain`).
 
 ```powershell
 .\build.ps1 build
@@ -76,8 +79,13 @@ node tests\measure.mjs
 node tests\visual.mjs <carpeta>
 ```
 
-`build.ps1 build` deja el ejecutable en `release\Mosaico-<versión>`. `e2e.mjs` y `visual.mjs` abren la
+`build.ps1 build` deja el instalador en `release\Mosaico-Setup-<versión>.exe` y una copia suelta en
+`release\Mosaico-<versión>`. `e2e.mjs` y `visual.mjs` abren la
 aplicación con datos aislados y mueven su ventana durante unos minutos.
+
+## Licencia
+
+[MIT](LICENSE). Componentes de terceros y marcas: [docs/TERCEROS.md](docs/TERCEROS.md).
 
 ## Documentación
 

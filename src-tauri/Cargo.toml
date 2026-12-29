@@ -3,6 +3,7 @@ name = "mosaico"
 version = "0.2.0-alpha.2"
 edition = "2021"
 publish = false
+license = "MIT"
 description = "Espacio de trabajo para servicios de IA (nombre provisional)"
 
 [features]

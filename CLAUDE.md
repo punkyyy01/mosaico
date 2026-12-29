@@ -7,13 +7,14 @@ WebView2, solo Windows 11 x64. Versión 0.2.0-alpha.2. Responder en español.
 1. Base funcional — entregada (29-12-2026).
 2. Rediseño de la interfaz (0.2.0-alpha.2) — **entregado** (29-12-2026); sistema en `docs/DISENO.md`.
 3. Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
-4. Nombre e identidad, pulido, distribución e instalador.
+4. Instalador y publicación en GitHub — entregados. Falta nombre definitivo, identidad y firma.
 
 ## Reglas del proyecto
 - Solo interfaces web oficiales: sin APIs privadas, scraping, suplantación de navegador ni
   extracción de cookies o credenciales. Sin telemetría ni servidores propios.
 - No orquestar agentes ni crear Remote Control propio.
-- Sin repositorios remotos ni publicación sin que se pida.
+- Repo público: `github.com/punkyyy01/mosaico` (MIT). Commits solo a nombre del autor, sin
+  `Co-Authored-By`. Publicar (push, releases) solo cuando se pida.
 - `..\investigacion-gestor-ventanas` es referencia histórica: no modificar (solo se lee su toolchain).
 - No declarar hecha una función sin conectarla y probarla.
 
