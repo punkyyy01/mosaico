@@ -1,0 +1,410 @@
+// Estado reactivo y casos de uso. Los componentes solo leen y llaman a estas funciones.
+import * as model from "../core/model";
+import { allProviders, normalizeUrl, providerOf } from "../core/providers";
+import { ACTIONS, type ActionId } from "../core/shortcuts";
+import { canSplit, computeLayout, type Rect } from "../core/layout";
+import type { AppState, Direction } from "../core/types";
+import * as bridge from "../platform/bridge";
+
+export interface TabRuntime {
+  loaded: boolean;
+  loading: boolean;
+  error: string | null;
+  canBack: boolean;
+  canForward: boolean;
+  audio: boolean;
+  suspended: boolean;
+  downloads: number;
+  hiddenSince: number | null;
+}
+
+export type Dialog =
+  | { kind: "confirm"; title: string; message: string; confirm: string; run: () => void }
+  | { kind: "workspace"; id: string | null }
+  | null;
+
+export const app: AppState = $state(model.createState());
+export const runtime: Record<string, TabRuntime> = $state({});
+export const ui = $state({
+  ready: false,
+  overlay: null as "settings" | "search" | null,
+  dialog: null as Dialog,
+  dragging: false,
+  renaming: null as string | null,
+  toast: "",
+  /** Zona donde se colocan los paneles, en píxeles CSS de la ventana. */
+  area: { x: 0, y: 0, width: 0, height: 0 } as Rect,
+  dpr: window.devicePixelRatio,
+  focusRequest: 0,
+  /** Se incrementa para volver a crear las vistas visibles. */
+  viewEpoch: 0,
+  processes: [] as bridge.ProcessInfo[],
+});
+
+export const overlayOpen = () => ui.overlay !== null || ui.dialog !== null || ui.dragging;
+
+export function rt(id: string): TabRuntime {
+  return (
+    runtime[id] ?? {
+      loaded: false, loading: false, error: null, canBack: false, canForward: false,
+      audio: false, suspended: false, downloads: 0, hiddenSince: null,
+    }
+  );
+}
+
+function ensureRuntime(id: string): TabRuntime {
+  runtime[id] ??= rt(id);
+  return runtime[id];
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(message: string) {
+  ui.toast = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (ui.toast = ""), 6000);
+}
+
+const report = (error: unknown) => toast(String(error));
+
+// ---------- Disposición ----------
+
+export function visibleLayout() {
+  const workspace = model.activeWorkspace(app);
+  const expanded = workspace.expandedPane
+    ? model.panesOf(workspace.root).find((p) => p.id === workspace.expandedPane)
+    : null;
+  return computeLayout(expanded ?? workspace.root, ui.area);
+}
+
+/** Alto de la cabecera de cada panel (pestañas + barra) y borde del panel activo. */
+export const PANE_HEADER = 66;
+export const PANE_BORDER = 2;
+
+export function contentRect(pane: Rect): Rect {
+  return {
+    x: pane.x + PANE_BORDER,
+    y: pane.y + PANE_HEADER,
+    width: Math.max(0, pane.width - PANE_BORDER * 2),
+    height: Math.max(0, pane.height - PANE_HEADER - PANE_BORDER),
+  };
+}
+
+export function visibleViews(): bridge.ViewSpec[] {
+  ui.viewEpoch; // dependencia reactiva
+  if (!ui.ready || overlayOpen() || ui.area.width <= 0) return [];
+  const panes = model.panesOf(model.activeWorkspace(app).root);
+  const k = ui.dpr;
+  return visibleLayout().panes.flatMap((box) => {
+    const id = panes.find((p) => p.id === box.id)?.active;
+    const tab = id ? app.tabs[id] : null;
+    if (!tab) return [];
+    const r = contentRect(box.rect);
+    if (r.width < 1 || r.height < 1) return [];
+    return [{ id: tab.id, url: tab.url, zoom: tab.zoom, rect: { x: r.x * k, y: r.y * k, width: r.width * k, height: r.height * k } }];
+  });
+}
+
+let lastSync = "";
+export function syncViews(views: bridge.ViewSpec[]) {
+  // La URL solo se usa al crear la vista: no debe provocar una nueva sincronización.
+  const key = JSON.stringify([ui.viewEpoch, views.map((v) => [v.id, v.rect])]);
+  if (key === lastSync) return;
+  lastSync = key;
+  const now = Date.now();
+  const shown = new Set(views.map((v) => v.id));
+  for (const [id, state] of Object.entries(runtime)) {
+    if (shown.has(id)) continue;
+    state.hiddenSince ??= now;
+  }
+  for (const id of shown) {
+    const state = ensureRuntime(id);
+    state.loaded = true;
+    state.hiddenSince = null;
+  }
+  bridge.viewsSync(views).catch(report);
+}
+
+export function focusActiveView() {
+  ui.focusRequest += 1;
+}
+
+export function activeTabId(): string | null {
+  return model.activePane(model.activeWorkspace(app)).active;
+}
+
+// ---------- Pestañas ----------
+
+export function newTab(providerId = app.settings.defaultProvider, paneId?: string, url?: string) {
+  ui.overlay = null;
+  model.addTab(app, { providerId, paneId, url });
+  focusActiveView();
+}
+
+export function activate(tabId: string) {
+  ui.overlay = null;
+  model.activateTab(app, tabId);
+  focusActiveView();
+}
+
+function discardView(id: string) {
+  delete runtime[id];
+  bridge.viewClose(id).catch(report);
+}
+
+export function closeTab(tabId: string, force = false) {
+  const tab = app.tabs[tabId];
+  if (!tab) return;
+  if (!force && rt(tabId).downloads > 0) {
+    ui.dialog = {
+      kind: "confirm",
+      title: "Hay una descarga en curso",
+      message: "Si cierras la pestaña, la descarga puede cancelarse.",
+      confirm: "Cerrar igualmente",
+      run: () => closeTab(tabId, true),
+    };
+    return;
+  }
+  model.closeTab(app, tabId);
+  discardView(tabId);
+}
+
+export function reopen(index = 0) {
+  if (!model.reopenTab(app, index)) toast("No hay pestañas cerradas.");
+  focusActiveView();
+}
+
+/** Libera la memoria de una pestaña sin cerrarla; se recarga al volver a ella. */
+export function unload(tabId: string) {
+  const pane = model.locateTab(app, tabId)?.pane;
+  if (pane?.active === tabId) return toast("Cambia a otra pestaña antes de liberar su memoria.");
+  discardView(tabId);
+}
+
+export function navigate(tabId: string, input: string) {
+  const url = normalizeUrl(input);
+  if (!url) return toast("Dirección no válida: solo se admiten páginas web (http/https).");
+  app.tabs[tabId].url = url;
+  bridge.viewNavigate(tabId, url).catch(report);
+  focusActiveView();
+}
+
+export function tabAction(tabId: string, action: string) {
+  if (action === "reload" && !rt(tabId).loaded) return void (ui.viewEpoch += 1);
+  bridge.viewAction(tabId, action).catch(report);
+}
+
+export function openInBrowser(tabId: string) {
+  const tab = app.tabs[tabId];
+  if (tab) bridge.openExternal(tab.url).catch(report);
+}
+
+// ---------- Paneles y espacios ----------
+
+export function split(paneId: string, dir: Direction, before = false) {
+  const box = visibleLayout().panes.find((p) => p.id === paneId);
+  const workspace = model.activeWorkspace(app);
+  if (workspace.expandedPane) workspace.expandedPane = null;
+  else if (box && !canSplit(box.rect, dir)) {
+    toast("No hay sitio para otro panel aquí: agranda la ventana u oculta la barra lateral.");
+    return null;
+  }
+  return model.splitPane(app, paneId, dir, before);
+}
+
+export function closePane(paneId: string) {
+  model.closePane(app, paneId);
+}
+
+export function removeWorkspace(id: string) {
+  const workspace = app.workspaces.find((w) => w.id === id);
+  if (!workspace) return;
+  if (app.workspaces.length === 1) return toast("Debe existir al menos un espacio.");
+  const count = model.panesOf(workspace.root).reduce((n, p) => n + p.tabs.length, 0);
+  ui.dialog = {
+    kind: "confirm",
+    title: `Eliminar «${workspace.name}»`,
+    message: count ? `Se cerrarán sus ${count} pestañas (podrás recuperarlas desde «Cerradas»).` : "El espacio está vacío.",
+    confirm: "Eliminar",
+    run: () => model.removeWorkspace(app, id).forEach(discardView),
+  };
+}
+
+// ---------- Ajustes y datos ----------
+
+export function clearData() {
+  ui.dialog = {
+    kind: "confirm",
+    title: "Borrar datos de navegación",
+    message: "Se borrarán cookies, almacenamiento y caché de todos los servicios. Tendrás que iniciar sesión de nuevo. No se puede deshacer.",
+    confirm: "Borrar datos",
+    run: () => bridge.clearWebData().catch(report),
+  };
+}
+
+export function resetConfiguration() {
+  ui.dialog = {
+    kind: "confirm",
+    title: "Restablecer configuración",
+    message: "Se eliminarán espacios, pestañas, servicios personalizados y preferencias. Las sesiones iniciadas se conservan. No se puede deshacer.",
+    confirm: "Restablecer",
+    run: () => {
+      Object.keys(app.tabs).forEach(discardView);
+      Object.assign(app, model.createState());
+      ui.overlay = null;
+    },
+  };
+}
+
+export function addCustomProvider(name: string, address: string, color: string): boolean {
+  const url = normalizeUrl(address);
+  if (!name.trim() || !url) {
+    toast("Indica un nombre y una dirección web válida.");
+    return false;
+  }
+  app.customProviders.push({ id: model.newId("custom"), name: name.trim(), url, color });
+  return true;
+}
+
+export function removeCustomProvider(id: string) {
+  app.customProviders = app.customProviders.filter((p) => p.id !== id);
+  if (app.settings.defaultProvider === id) app.settings.defaultProvider = "chatgpt";
+}
+
+export const providers = () => allProviders(app.customProviders);
+export const provider = (id: string) => providerOf(id, app.customProviders);
+
+// ---------- Atajos ----------
+
+export function runAction(action: ActionId) {
+  if (ui.dialog) return;
+  const workspace = model.activeWorkspace(app);
+  const pane = model.activePane(workspace);
+  const openOverlay = (name: "search" | "settings") => {
+    ui.overlay = ui.overlay === name ? null : name;
+    if (ui.overlay) bridge.shellFocus().catch(report);
+    else focusActiveView();
+  };
+  if (action === "search") return openOverlay("search");
+  if (action === "settings") return openOverlay("settings");
+  ui.overlay = null;
+  switch (action) {
+    case "newTab": return newTab();
+    case "closeTab":
+      // Las fijadas no se cierran con el teclado.
+      if (pane.active && !app.tabs[pane.active].pinned) closeTab(pane.active);
+      return;
+    case "reopenTab": return reopen();
+    case "nextTab": model.cycleTab(app, 1); break;
+    case "prevTab": model.cycleTab(app, -1); break;
+    case "toggleSidebar": app.sidebar.visible = !app.sidebar.visible; return;
+    case "splitRight": split(pane.id, "row"); return;
+    case "splitDown": split(pane.id, "column"); return;
+    case "expandPane": model.toggleExpand(workspace, pane.id); break;
+    case "nextPane": model.cyclePane(app); break;
+    case "nextWorkspace": model.cycleWorkspace(app, 1); break;
+    case "prevWorkspace": model.cycleWorkspace(app, -1); break;
+  }
+  focusActiveView();
+}
+
+export function actionFor(combo: string): ActionId | null {
+  return ACTIONS.find((a) => app.settings.shortcuts[a.id] === combo)?.id ?? null;
+}
+
+// ---------- Eventos del núcleo ----------
+
+export function handleViewEvent({ id, kind, value }: bridge.ViewEvent) {
+  if (kind === "dataCleared") {
+    if (value) {
+      Object.keys(runtime).forEach(discardView);
+      ui.viewEpoch += 1;
+      toast("Datos de navegación borrados.");
+    } else toast("No se pudieron borrar los datos.");
+    return;
+  }
+  const tab = app.tabs[id];
+  if (!tab) return;
+  const state = ensureRuntime(id);
+  switch (kind) {
+    case "title": if (value && value !== "about:blank") tab.title = String(value); break;
+    case "url": tab.url = String(value); break;
+    case "favicon": tab.favicon = String(value); break;
+    case "zoom": tab.zoom = Number(value); break;
+    case "loading": state.loading = value === true; if (value) state.error = null; break;
+    case "error": state.error = value ? String(value) : null; break;
+    case "history": Object.assign(state, { canBack: (value as { back: boolean }).back, canForward: (value as { forward: boolean }).forward }); break;
+    case "audio": state.audio = value === true; break;
+    case "downloads": state.downloads = Number(value); break;
+    case "suspended": state.suspended = value === true; break;
+    case "suspendSkipped": state.hiddenSince = Date.now(); break;
+    case "focus": {
+      const found = model.locateTab(app, id);
+      if (found) found.workspace.activePane = found.pane.id;
+      break;
+    }
+    case "newTab": {
+      const found = model.locateTab(app, id);
+      model.addTab(app, { providerId: tab.providerId, url: String(value), paneId: found?.pane.id, index: found ? found.index + 1 : undefined });
+      break;
+    }
+    case "shortcut": {
+      const found = model.locateTab(app, id);
+      if (found) found.workspace.activePane = found.pane.id;
+      const action = actionFor(String(value));
+      if (action) runAction(action);
+      break;
+    }
+    case "failed": state.loaded = false; state.error = String(value); toast(String(value)); break;
+  }
+}
+
+/** Suspende las pestañas ocultas durante más del tiempo configurado. */
+export function suspendIdle(now = Date.now()) {
+  const minutes = app.settings.suspendMinutes;
+  if (!minutes) return;
+  for (const [id, state] of Object.entries(runtime)) {
+    const tab = app.tabs[id];
+    if (!tab || !state.loaded || state.suspended || state.hiddenSince === null) continue;
+    if (tab.neverSuspend || app.settings.protectedProviders.includes(tab.providerId)) continue;
+    if (state.audio || state.loading || state.downloads > 0) continue;
+    if (now - state.hiddenSince >= minutes * 60_000) bridge.viewSuspend(id).catch(report);
+  }
+}
+
+// ---------- Persistencia ----------
+
+export async function load() {
+  try {
+    const { data, source } = await bridge.stateLoad();
+    if (data) {
+      const restored = model.restoreState(JSON.parse(data));
+      if (restored.settings.startup === "fresh") model.startFresh(restored);
+      Object.assign(app, restored);
+    }
+    if (source === "backup") toast("La configuración estaba dañada: se ha recuperado la copia anterior.");
+  } catch (error) {
+    report(error);
+  }
+  ui.ready = true;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saved = "";
+let saving: Promise<void> = Promise.resolve();
+
+export function saveNow(): Promise<void> {
+  clearTimeout(saveTimer);
+  const data = JSON.stringify(app);
+  if (data === saved) return saving;
+  saved = data;
+  saving = bridge.stateSave(data).catch((error) => {
+    saved = "";
+    report(error);
+  });
+  return saving;
+}
+
+export function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}

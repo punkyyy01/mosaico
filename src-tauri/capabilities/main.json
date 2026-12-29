@@ -1,0 +1,28 @@
+{
+  "identifier": "main",
+  "description": "Solo la interfaz propia. Las paginas externas no son webviews de Tauri y no tienen IPC.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:menu:default",
+    "allow-state-load",
+    "allow-state-save",
+    "allow-views-sync",
+    "allow-view-action",
+    "allow-view-navigate",
+    "allow-view-close",
+    "allow-view-suspend",
+    "allow-set-shortcuts",
+    "allow-set-browser-prefs",
+    "allow-clear-web-data",
+    "allow-open-external",
+    "allow-open-data-dir",
+    "allow-pick-folder",
+    "allow-diagnostics",
+    "allow-shell-focus",
+    "allow-window-action"
+  ]
+}

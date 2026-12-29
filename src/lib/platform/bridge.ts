@@ -1,0 +1,49 @@
+// Única puerta entre la interfaz y el núcleo nativo.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export interface ViewSpec {
+  id: string;
+  url: string;
+  zoom: number;
+  rect: { x: number; y: number; width: number; height: number };
+}
+
+export interface ViewEvent {
+  id: string;
+  kind: string;
+  value: unknown;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  kind: "core" | "browser" | "renderer" | "gpu" | "utility" | "other";
+  private_bytes: number;
+  working_set: number;
+  views: string[];
+  ui: boolean;
+}
+
+export const stateLoad = () => invoke<{ data: string | null; source: "main" | "backup" | "none" }>("state_load");
+export const stateSave = (data: string) => invoke<void>("state_save", { data });
+export const viewsSync = (views: ViewSpec[]) => invoke<void>("views_sync", { views });
+export const viewAction = (id: string, action: string) => invoke<void>("view_action", { id, action });
+export const viewNavigate = (id: string, url: string) => invoke<void>("view_navigate", { id, url });
+export const viewClose = (id: string) => invoke<void>("view_close", { id });
+export const viewSuspend = (id: string) => invoke<void>("view_suspend", { id });
+export const setShortcuts = (combos: string[]) => invoke<void>("set_shortcuts", { combos });
+export const setBrowserPrefs = (prefs: { downloadDir: string | null; askDownload: boolean; externalLinksInBrowser: boolean }) =>
+  invoke<void>("set_browser_prefs", { prefs });
+export const clearWebData = () => invoke<void>("clear_web_data");
+export const openExternal = (url: string) => invoke<void>("open_external", { url });
+export const openDataDir = () => invoke<void>("open_data_dir");
+export const pickFolder = () => invoke<string | null>("pick_folder");
+export const requestDiagnostics = () => invoke<void>("diagnostics");
+export const shellFocus = () => invoke<void>("shell_focus");
+export const windowAction = (action: "exit" | "tray" | "minimize") => invoke<void>("window_action", { action });
+
+export const onViewEvent = (handler: (event: ViewEvent) => void) =>
+  listen<ViewEvent>("view-event", (e) => handler(e.payload));
+export const onCloseRequested = (handler: () => void) => listen("close-requested", handler);
+export const onDiagnostics = (handler: (processes: ProcessInfo[]) => void) =>
+  listen<ProcessInfo[]>("diagnostics", (e) => handler(e.payload));

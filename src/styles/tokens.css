@@ -1,0 +1,28 @@
+/* Toda la apariencia sale de estas variables: rediseñar = cambiar este archivo y los estilos. */
+:root {
+  --bg-app: #1a1917;
+  --bg-sidebar: #201f1d;
+  --bg-surface: #262522;
+  --bg-raised: #302e2a;
+  --bg-hover: #3a3833;
+  --text: #e8e4da;
+  --text-dim: #a29d92;
+  --text-faint: #716d65;
+  --accent: #d97757;
+  --accent-text: #1a1917;
+  --danger: #e06c5b;
+  --border: #38352f;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --size-s: 11px;
+  --size: 13px;
+  --size-l: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 20px;
+  --radius: 6px;
+  --radius-l: 10px;
+}
