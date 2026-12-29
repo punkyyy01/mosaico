@@ -54,6 +54,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
   class:active
+  class:single
   style:left="{rect.x}px"
   style:top="{rect.y}px"
   style:width="{rect.width}px"
@@ -173,11 +174,11 @@
 
 <style>
   section { position: absolute; display: flex; flex-direction: column; background: var(--bg-surface); border: 2px solid var(--border); border-top-width: 0; overflow: hidden; }
-  section.active { border-color: var(--accent); }
+  /* Solo se marca el panel activo cuando hay más de uno, con una línea superior. */
   /* 34 + 32 = PANE_HEADER */
   .tabs { display: flex; align-items: flex-end; gap: 2px; height: 34px; flex: none; padding: 0 var(--space-1); overflow-x: auto; overflow-y: hidden; background: var(--bg-app); border-top: 2px solid var(--border); }
   .tabs::-webkit-scrollbar { height: 0; }
-  section.active .tabs { border-top-color: var(--accent); }
+  section.active:not(.single) .tabs { border-top-color: var(--accent); }
   .tab { display: flex; align-items: center; gap: 6px; height: 28px; flex: 0 1 190px; min-width: 92px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--radius) var(--radius) 0 0; color: var(--text-dim); cursor: default; }
   .tab.pinned { flex-basis: 120px; min-width: 64px; }
   .tab:hover { background: var(--bg-raised); }
