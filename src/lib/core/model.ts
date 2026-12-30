@@ -11,13 +11,14 @@
 import { panesOf, span, type Side } from "./layout";
 import { BUILTIN_PROVIDERS, providerOf } from "./providers";
 import { defaultShortcuts } from "./shortcuts";
-import type { AppState, ClosedItem, Conversation, Direction, MainTab, Node, Pane, Settings, Split, Workspace } from "./types";
+import type { AppState, ClosedItem, Conversation, Direction, LayoutTemplate, MainTab, Node, Pane, Settings, Shape, Split, Workspace } from "./types";
 
 export { panesOf };
 
 export const MAX_CLOSED = 25;
-export const REVISION = 3;
-export const SIDEBAR = { min: 208, max: 420, initial: 260 };
+export const REVISION = 4;
+export const SIDEBAR = { min: 208, max: 420, initial: 264 };
+export const THEMES = ["graphite", "terracotta", "oled", "light"] as const;
 export const WORKSPACE_COLORS = ["#d97757", "#5b8def", "#3fae8c", "#b58ad9", "#d9b257", "#d96a8b", "#8b8f98"];
 export const WORKSPACE_ICONS = ["◆", "●", "▲", "■", "★", "✦", "⌘", "✎", "⚙", "♫", "☕", "⚑"];
 /** Tope de anidamiento al leer un archivo; muy por encima de lo que cabe en pantalla. */
@@ -46,6 +47,12 @@ export function defaultSettings(): Settings {
     hiddenProviders: [],
     favoriteProviders: ["chatgpt", "claude", "claude-code", "gemini"],
     shortcuts: defaultShortcuts(),
+    theme: "graphite",
+    accent: null,
+    showQuickAccess: true,
+    titleBar: "integrated",
+    welcomed: false,
+    recentActions: [],
   };
 }
 
@@ -71,6 +78,7 @@ export function createState(): AppState {
     conversations: {},
     closed: [],
     customProviders: [],
+    templates: [],
     settings: defaultSettings(),
     sidebar: { visible: true, width: SIDEBAR.initial, compact: false },
   };
@@ -334,6 +342,34 @@ export function addConversation(s: AppState, options: NewConversation): Conversa
   return s.conversations[c.id];
 }
 
+/**
+ * Crea una conversación directamente en un destino de arrastre. Valida antes de tocar nada:
+ * si devuelve null, el estado no ha cambiado.
+ */
+export function createAt(s: AppState, providerId: string, destination: Destination): Conversation | null {
+  if (destination.kind === "swap") return null;
+  if (destination.kind === "tabs") return addConversation(s, { providerId, paneId: destination.paneId, index: destination.index, activate: false });
+  if (destination.kind === "list") {
+    if (!s.workspaces.some((w) => w.id === destination.workspaceId)) return null;
+    return addConversation(s, { providerId, workspaceId: destination.workspaceId, mainIndex: destination.index, activate: false });
+  }
+  if (destination.kind === "pane") {
+    const found = locatePane(s, destination.paneId);
+    if (!found) return null;
+    // Un panel vacío se rellena; dividirlo dejaría otro hueco.
+    if (destination.zone === "center" || !found.pane.tabs.length) return addConversation(s, { providerId, paneId: destination.paneId, activate: false });
+  } else if (!locateMain(s, destination.mainId)) return null;
+
+  const main = destination.kind === "edge" ? locateMain(s, destination.mainId)!.main : locatePane(s, destination.paneId)!.main;
+  const pane = emptyPane();
+  if (destination.kind === "edge") main.root = beside(main.root, pane, destination.side);
+  else main.root = replaceNode(main.root, destination.paneId, (old) => beside(old, pane, destination.zone as Side));
+  const c = addConversation(s, { providerId, paneId: pane.id, activate: false });
+  main.activePane = pane.id;
+  main.expandedPane = null;
+  return c;
+}
+
 /** Pestaña principal con dos paneles vacíos, lista para rellenar. */
 export function newMosaic(s: AppState, dir: Direction = "row"): MainTab {
   const workspace = activeWorkspace(s);
@@ -496,6 +532,78 @@ export function move(s: AppState, source: Source, destination: Destination): boo
   }
   normalize(s);
   return true;
+}
+
+// ---------- Plantillas ----------
+
+export const PRESET_SHAPES: { id: string; name: string; shape: Shape }[] = (() => {
+  const split = (dir: Direction, ratio: number, a: Shape = null, b: Shape = null): Shape => ({ dir, ratio, a, b });
+  return [
+    { id: "columns", name: "Dos columnas", shape: split("row", 0.5) },
+    { id: "rows", name: "Dos filas", shape: split("column", 0.5) },
+    { id: "three", name: "Tres columnas", shape: split("row", 1 / 3, null, split("row", 0.5)) },
+    { id: "main", name: "Principal y dos auxiliares", shape: split("row", 0.62, null, split("column", 0.5)) },
+    { id: "grid", name: "Cuadrícula 2 × 2", shape: split("row", 0.5, split("column", 0.5), split("column", 0.5)) },
+    { id: "free", name: "Libre", shape: null },
+  ];
+})();
+
+export function shapeOf(node: Node): Shape {
+  return node.type === "pane" ? null : { dir: node.dir, ratio: node.ratio, a: shapeOf(node.a), b: shapeOf(node.b) };
+}
+
+export function treeFrom(shape: Shape): Node {
+  return shape ? { type: "split", id: newId("s"), dir: shape.dir, ratio: clampRatio(shape.ratio), a: treeFrom(shape.a), b: treeFrom(shape.b) } : emptyPane();
+}
+
+export function newFromShape(s: AppState, shape: Shape): MainTab {
+  const workspace = activeWorkspace(s);
+  const main = newMain(treeFrom(shape));
+  workspace.tabs.push(main);
+  workspace.activeTab = main.id;
+  normalize(s);
+  return main;
+}
+
+/**
+ * Da a un mosaico la forma de una plantilla sin cerrar nada: cada panel pasa a un hueco y, si
+ * sobran, sus conversaciones se quedan como pestañas del último.
+ */
+export function applyShape(s: AppState, mainId: string, shape: Shape): boolean {
+  const found = locateMain(s, mainId);
+  if (!found) return false;
+  const { workspace, main } = found;
+  let groups = panesOf(main.root).filter((p) => p.tabs.length).map((p) => ({ tabs: [...p.tabs], active: p.active }));
+  const root = treeFrom(shape);
+  const slots = panesOf(root);
+  if (groups.length === 1) groups = groups[0].tabs.map((id) => ({ tabs: [id], active: id }));
+  groups.forEach((group, i) => {
+    const slot = slots[Math.min(i, slots.length - 1)];
+    slot.tabs.push(...group.tabs);
+    slot.active ??= group.active;
+  });
+  main.root = root;
+  main.activePane = slots[0].id;
+  main.expandedPane = null;
+  // Los huecos vacíos solo pueden existir en la distribución visible.
+  s.activeWorkspace = workspace.id;
+  workspace.activeTab = main.id;
+  normalize(s);
+  return true;
+}
+
+export function saveTemplate(s: AppState, mainId: string, name: string): LayoutTemplate | null {
+  const main = locateMain(s, mainId)?.main;
+  if (!main || main.root.type === "pane") return null;
+  const template = { id: newId("t"), name: name.trim().slice(0, 40) || `Distribución ${s.templates.length + 1}`, shape: shapeOf(main.root) };
+  s.templates.push(template);
+  return template;
+}
+
+function readShape(value: unknown, depth: number): Shape {
+  if (!isObject(value) || depth > 12 || (value.dir !== "row" && value.dir !== "column")) return null;
+  const ratio = typeof value.ratio === "number" && Number.isFinite(value.ratio) ? clampRatio(value.ratio) : 0.5;
+  return { dir: value.dir, ratio, a: readShape(value.a, depth + 1), b: readShape(value.b, depth + 1) };
 }
 
 /** Reordena conversaciones de un mosaico sin cambiar la forma de la distribución. */
@@ -1125,6 +1233,7 @@ export function readState(raw: unknown): ReadResult {
       const value = raw.settings[key];
       if (value === undefined) continue;
       if (key === "downloadDir" || key === "remoteFolder") out[key] = typeof value === "string" ? value : null;
+      else if (key === "accent") out[key] = typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : null;
       else if (Array.isArray(fallback)) out[key] = Array.isArray(value) ? value.filter((v) => typeof v === "string") : fallback;
       else if (key === "shortcuts") out[key] = mergeShortcuts(isObject(value) ? value : {});
       else if (typeof value === typeof fallback) out[key] = value;
@@ -1132,8 +1241,13 @@ export function readState(raw: unknown): ReadResult {
     const known = [...BUILTIN_PROVIDERS, ...s.customProviders].some((p) => p.id === s.settings.defaultProvider);
     if (!known) s.settings.defaultProvider = "chatgpt";
     if (s.settings.tabLayout !== "horizontal") s.settings.tabLayout = "vertical";
+    if (!THEMES.includes(s.settings.theme)) s.settings.theme = "graphite";
+    if (s.settings.titleBar !== "system") s.settings.titleBar = "integrated";
     // Desde 0.1: el buscador pasa a Ctrl+K si seguía con el atajo anterior.
     if (Number(raw.revision ?? 1) < 2 && s.settings.shortcuts.search === "Ctrl+Shift+A") s.settings.shortcuts.search = "Ctrl+K";
+  }
+  for (const t of list(raw.templates).slice(0, 40)) {
+    if (isObject(t) && typeof t.id === "string" && typeof t.name === "string") s.templates.push({ id: t.id, name: t.name.slice(0, 40), shape: readShape(t.shape, 0) });
   }
   if (isObject(raw.sidebar)) {
     s.sidebar.visible = raw.sidebar.visible !== false;

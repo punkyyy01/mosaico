@@ -9,7 +9,8 @@
   let element: HTMLDivElement;
   let resizing = $state("");
   const main = $derived(store.visibleMain());
-  const layout = $derived(store.visibleLayout());
+  const home = $derived(ui.home || !main);
+  const layout = $derived(home ? { panes: [], splitters: [] } : store.visibleLayout());
   const panes = $derived(main ? model.panesOf(main.root) : []);
 
   $effect(() => {
@@ -23,12 +24,13 @@
     return () => observer.disconnect();
   });
 
-  // La barra lateral y el modo de concentración desplazan la zona sin cambiar siempre su tamaño.
+  // La barra lateral, las pestañas y el modo de concentración desplazan la zona sin cambiar siempre su tamaño.
   $effect(() => {
     app.sidebar.visible;
     app.sidebar.width;
     app.sidebar.compact;
     ui.focusMode;
+    app.settings.tabLayout;
     queueMicrotask(() => {
       const r = element.getBoundingClientRect();
       const x = Math.round(r.left);
@@ -66,8 +68,9 @@
   }
 </script>
 
+<div class="frame" class:focus={ui.focusMode}>
 <div class="workbench" bind:this={element}>
-  {#if !main}
+  {#if home}
     <Home />
   {/if}
   {#each layout.panes as box (box.id)}
@@ -90,6 +93,7 @@
       class:row={s.dir === "row"}
       class:active={resizing === s.id}
       title="Arrastra para redimensionar · doble clic para igualar"
+      data-splitter
       style:left="{s.rect.x - ui.area.x}px"
       style:top="{s.rect.y - ui.area.y}px"
       style:width="{s.rect.width}px"
@@ -99,13 +103,18 @@
     ></div>
   {/each}
 </div>
+</div>
 
 <style>
-  .workbench { position: relative; flex: 1; min-height: 0; background: var(--bg-app); }
+  /* Los paneles flotan como teselas dentro del marco. */
+  .frame { display: flex; flex: 1; min-height: 0; padding: 0 var(--space-2) var(--space-2) 0; background: var(--bg-app); }
+  .frame:first-child, :global(.no-sidebar) .frame { padding-left: var(--space-2); }
+  .frame.focus { padding: 0 var(--space-1) var(--space-1); }
+  .workbench { position: relative; flex: 1; min-width: 0; }
   .splitter { position: absolute; cursor: row-resize; }
   .splitter.row { cursor: col-resize; }
   /* Línea fina centrada; se ilumina al usarla. */
-  .splitter::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: var(--line); background: var(--border-strong); transition: background-color var(--fast) var(--ease); }
-  .splitter.row::after { left: 2px; right: auto; top: 0; bottom: 0; width: var(--line); height: auto; }
-  .splitter:hover::after, .splitter.active::after { background: var(--accent); }
+  .splitter::after { content: ""; position: absolute; left: 50%; top: 1px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border-strong); opacity: 0; transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  .splitter.row::after { left: 1px; top: 50%; width: 4px; height: 36px; margin: -18px 0 0; }
+  .splitter:hover::after, .splitter.active::after { background: var(--accent); opacity: 1; }
 </style>

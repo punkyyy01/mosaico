@@ -4,9 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
+import { createRequire } from "node:module";
+
+const { version } = createRequire(import.meta.url)("../package.json");
 
 const here = import.meta.dirname;
-const exe = resolve(here, "../release/Mosaico-0.3.0-alpha.7/mosaico.exe");
+const exe = resolve(import.meta.dirname, `../release/Mosaico-${version}/mosaico.exe`);
 const shots = process.argv[2];
 const ps = (file, ...args) =>
   execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args], { encoding: "utf8" }).trim();

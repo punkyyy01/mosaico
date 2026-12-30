@@ -55,10 +55,16 @@ pub fn save_dialog(owner: HWND, suggested: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Barra de título de Windows 11 en el mismo tono que la aplicación (conserva Snap y los botones).
-pub fn tint_title_bar(window: HWND) {
-    // COLORREF es 0x00BBGGRR; debe coincidir con --bg-app y --text-dim de tokens.css.
-    for (attribute, color) in [(DWMWA_CAPTION_COLOR, 0x001c_1e1f_u32), (DWMWA_TEXT_COLOR, 0x009b_a5a8), (DWMWA_BORDER_COLOR, 0x0032_3436)] {
+/// Marco de Windows 11 en el tono del tema: barra de título (si es la del sistema) y borde.
+pub fn tint_title_bar(window: HWND, background: [u8; 3], dark: bool) {
+    // COLORREF es 0x00BBGGRR.
+    let colorref = |[r, g, b]: [u8; 3]| u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
+    let toward = |amount: u16| {
+        let target: u16 = if dark { 255 } else { 0 };
+        background.map(|c| ((u16::from(c) * (100 - amount) + target * amount) / 100) as u8)
+    };
+    for (attribute, color) in [(DWMWA_CAPTION_COLOR, background), (DWMWA_TEXT_COLOR, toward(65)), (DWMWA_BORDER_COLOR, toward(14))] {
+        let color = colorref(color);
         unsafe {
             let _ = DwmSetWindowAttribute(window, attribute, (&raw const color).cast(), 4);
         }

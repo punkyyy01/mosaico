@@ -17,6 +17,9 @@
     icon?: IconName;
     glyph?: { text: string; color: string };
     hint?: string;
+    /** Acción principal, en palabras, y alternativa con Ctrl+Intro. */
+    verb?: string;
+    alt?: { label: string; run: () => void };
     run: () => void;
   }
 
@@ -44,6 +47,8 @@
   }
 
   const shown = $derived(model.activeMain(model.activeWorkspace(app)));
+  // Al rellenar un panel concreto solo tienen sentido conversaciones y proveedores.
+  const into = $derived(ui.searchTarget);
 
   const all = $derived.by<Result[]>(() => {
     const active = store.activeTabId();
@@ -62,6 +67,8 @@
             extra: `${store.provider(t.providerId).name} ${group} ${at?.workspace.name} ${t.url}`,
             providerId: t.providerId,
             favicon: t.favicon,
+            verb: "Ir a la conversación",
+            alt: shown && at && at.main.id !== shown.id ? { label: "Abrir al lado", run: then(() => store.move({ kind: "conversation", id: t.id }, { kind: "edge", mainId: shown.id, side: "right" })) } : undefined,
             run: () => store.activate(t.id),
           };
         }),
@@ -77,7 +84,12 @@
         })),
       ),
       action("new", "Nueva conversación", "newChat", () => store.newTab(), "newTab", "pestaña"),
-      action("mosaic", "Nuevo mosaico", "panels", () => store.newMosaic(), undefined, "paneles dividir"),
+      action("mosaic", "Nuevo mosaico de dos columnas", "panels", () => store.newMosaic(), undefined, "paneles dividir"),
+      action("layouts", "Nuevo mosaico: elegir distribución…", "mosaic", () => (ui.dialog = { kind: "layouts" }), undefined, "plantillas cuadrícula columnas filas"),
+      action("home", "Ir al inicio", "home", () => (ui.home = true), undefined, "pantalla principal"),
+      ...(shown && shown.root.type === "split"
+        ? [action("template", "Guardar la distribución como plantilla…", "bookmark", () => (ui.dialog = { kind: "template", mainId: shown.id }))]
+        : []),
       ...(shown && model.isMosaic(shown)
         ? [
             action("ungroup", "Desagrupar mosaico", "panels", () => model.ungroup(app, shown.id), undefined, "separar pestañas"),
@@ -108,6 +120,8 @@
         label: p.name,
         extra: `nueva conversación ${p.url}`,
         providerId: p.id,
+        verb: "Nueva conversación",
+        alt: shown ? { label: "En una división", run: then(() => store.newInSplit(p.id, "right")) } : undefined,
         run: () => store.newTab(p.id),
       })),
       ...app.workspaces.map((w): Result => ({
@@ -134,14 +148,50 @@
     ];
   });
 
-  // Sin texto se muestra lo esencial; al escribir, todo lo que coincida.
-  const groups = $derived(rank(query, all, query.trim() ? 8 : 5).filter((g) => query.trim() || g.group !== "closed"));
+  const intoResults = $derived.by<Result[]>(() => {
+    const pane = into;
+    if (!pane) return [];
+    const here = model.locatePane(app, pane)?.pane.tabs ?? [];
+    const place = (id: string) => store.move({ kind: "conversation", id }, { kind: "pane", paneId: pane, zone: "center" });
+    return all
+      .filter((r) => (r.group === "tabs" && !here.includes(r.key)) || r.group === "providers" || r.group === "closed")
+      .map((r): Result => {
+        if (r.group === "providers") return { ...r, verb: "Abrir aquí", alt: undefined, run: () => store.newTab(r.providerId!, pane) };
+        if (r.group === "tabs") return { ...r, verb: "Traer a este panel", alt: undefined, run: then(() => place(r.key)) };
+        const id = r.key.slice("closed-".length);
+        return { ...r, verb: "Recuperar aquí", run: then(() => { store.reopen(app.closed.findIndex((c) => (c.kind === "mosaic" ? c.conversations[0] : c.conversation).id === id)); if (app.conversations[id]) place(id); }) };
+      });
+  });
+
+  // Sin texto: acciones recientes y lo esencial; al escribir, todo lo que coincida.
+  const groups = $derived.by(() => {
+    const typed = !!query.trim();
+    const pool = into ? intoResults : all;
+    const ranked = rank(query, pool, typed ? 8 : 5).filter((g) => typed || into || g.group !== "closed");
+    const list = ranked.map((g) => ({ key: g.group as string, title: TITLES[g.group], items: g.items }));
+    if (typed || into) return list;
+    const recent = app.settings.recentActions.flatMap((key) => all.find((r) => r.key === key) ?? []);
+    if (!recent.length) return list;
+    const used = new Set(recent.map((r) => r.key));
+    return [
+      { key: "recent", title: "Usadas recientemente", items: recent },
+      ...list.map((g) => ({ ...g, items: g.items.filter((r) => !used.has(r.key)) })).filter((g) => g.items.length),
+    ];
+  });
   const results = $derived(groups.flatMap((g) => g.items));
+  const chosen = $derived(results[selected]);
+
+  const remember = (r: Result) => (r.group === "actions" || r.group === "providers") && !into && store.rememberAction(r.key);
+  function run(r: Result, alternative = false) {
+    remember(r);
+    (alternative && r.alt ? r.alt.run : r.run)();
+  }
+  const VERBS: Record<Group, string> = { tabs: "Ir", mosaics: "Abrir mosaico", actions: "Ejecutar", providers: "Nueva conversación", workspaces: "Cambiar de espacio", closed: "Recuperar" };
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === "ArrowDown") selected = (selected + 1) % Math.max(1, results.length);
     else if (event.key === "ArrowUp") selected = (selected - 1 + results.length) % Math.max(1, results.length);
-    else if (event.key === "Enter") results[selected]?.run();
+    else if (event.key === "Enter") chosen && run(chosen, event.ctrlKey);
     else return;
     event.preventDefault();
   }
@@ -160,7 +210,7 @@
       <Icon name="search" />
       <input
         data-capture-keys
-        placeholder="Buscar pestañas, espacios, servicios o acciones"
+        placeholder={into ? "¿Qué abrimos en este panel?" : "Buscar conversaciones, mosaicos y acciones"}
         aria-label="Buscar"
         spellcheck="false"
         bind:value={query}
@@ -175,11 +225,11 @@
       <kbd>Esc</kbd>
     </label>
     <div class="list" role="listbox">
-      {#each groups as g (g.group)}
-        <h3>{TITLES[g.group]}</h3>
+      {#each groups as g (g.key)}
+        <h3 class="section-label">{g.title}</h3>
         {#each g.items as r (r.key)}
           {@const index = results.indexOf(r)}
-          <button role="option" aria-selected={index === selected} class:selected={index === selected} use:reveal={index === selected} onpointermove={() => (selected = index)} onclick={r.run}>
+          <button role="option" aria-selected={index === selected} class:selected={index === selected} use:reveal={index === selected} onpointermove={() => (selected = index)} onclick={(e) => run(r, e.ctrlKey)}>
             <span class="lead">
               {#if r.providerId}<ProviderIcon providerId={r.providerId} favicon={r.favicon} />
               {:else if r.glyph}<span style:color={r.glyph.color}>{r.glyph.text}</span>
@@ -194,20 +244,30 @@
         <p>Nada coincide con «{query}»</p>
       {/each}
     </div>
+    <footer>
+      <span class="context">{into ? "Destino: el panel que has elegido" : model.activeWorkspace(app).name}</span>
+      {#if chosen}
+        <span>{chosen.verb ?? VERBS[chosen.group]} <kbd>Intro</kbd></span>
+        {#if chosen.alt}<span>{chosen.alt.label} <kbd>Ctrl Intro</kbd></span>{/if}
+      {/if}
+    </footer>
   </div>
 </div>
 
 <style>
   .backdrop { position: fixed; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-start; padding: min(12vh, 110px) var(--space-4) var(--space-4); background: var(--scrim); animation: fade var(--fast) var(--ease); }
-  .palette { display: flex; flex-direction: column; width: min(620px, 100%); max-height: min(520px, 100%); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius-l); box-shadow: var(--shadow-overlay); overflow: hidden; animation: appear var(--medium) var(--ease); }
+  .palette { display: flex; flex-direction: column; width: min(660px, 100%); max-height: min(560px, 100%); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius-l); box-shadow: var(--shadow-overlay); overflow: hidden; animation: appear var(--medium) var(--ease); }
   .field { display: flex; align-items: center; gap: var(--space-3); flex: none; height: 48px; padding: 0 var(--space-4); border-bottom: var(--line) solid var(--border); color: var(--text-faint); }
   input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font-size: var(--text-l); outline: none; }
   .list { overflow-y: auto; padding: var(--space-2); }
-  h3 { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-faint); }
-  button { display: flex; justify-content: flex-start; gap: var(--space-3); width: 100%; height: 34px; padding: 0 var(--space-2); text-align: left; }
+  h3 { padding: var(--space-3) var(--space-2) var(--space-1); }
+  button { display: flex; justify-content: flex-start; gap: var(--space-3); width: 100%; height: 38px; padding: 0 var(--space-2); border-radius: var(--radius); text-align: left; }
   button:hover:not(:disabled) { background: transparent; }
   button.selected:hover, button.selected { background: var(--bg-active); }
-  .lead { display: grid; place-items: center; flex: none; width: 16px; color: var(--text-dim); }
+  .lead { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-s); background: var(--bg-hover); color: var(--text-dim); }
+  button.selected .lead { color: var(--accent-fg); }
+  footer { display: flex; align-items: center; gap: var(--space-4); flex: none; height: 36px; padding: 0 var(--space-3); border-top: var(--line) solid var(--border); font-size: var(--text-s); color: var(--text-dim); white-space: nowrap; }
+  .context { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
   .label { flex: 1; }
   .detail { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-s); color: var(--text-faint); }
   p { padding: var(--space-5); text-align: center; color: var(--text-dim); }

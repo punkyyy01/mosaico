@@ -1,6 +1,7 @@
 //! Núcleo: ventana, comandos expuestos a la interfaz y ciclo de vida.
 
 mod browser;
+mod chrome;
 mod commands;
 mod diagnostics;
 mod downloads;
@@ -26,7 +27,12 @@ pub fn run() {
         }));
     }
     builder
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        // Las decoraciones las decide la preferencia de barra de título, no el estado guardado.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::DECORATIONS)
+                .build(),
+        )
         .setup(|app| {
             // MOSAICO_DATA_DIR permite una instalación portátil o datos aislados para pruebas.
             let override_dir = std::env::var_os("MOSAICO_DATA_DIR").map(PathBuf::from);
@@ -63,6 +69,8 @@ pub fn run() {
             commands::remote_start,
             commands::remote_stop,
             commands::remote_status,
+            commands::window_chrome,
+            commands::window_maximize_area,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Mosaico");

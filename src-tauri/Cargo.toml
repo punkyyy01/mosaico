@@ -1,6 +1,6 @@
 [package]
 name = "mosaico"
-version = "0.3.0-alpha.7"
+version = "0.4.0-alpha.1"
 edition = "2021"
 publish = false
 license = "MIT"
@@ -25,7 +25,9 @@ version = "0.62"
 features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
   "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
   "Win32_System_Memory",
   "Win32_System_Ole",
   "Win32_Security",

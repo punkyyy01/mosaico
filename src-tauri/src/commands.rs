@@ -131,3 +131,13 @@ pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
     let owner = app.get_webview_window("main").ok_or("sin ventana")?.hwnd().map_err(|e| e.to_string())?;
     browser::native::copy_text(owner, &text)
 }
+
+#[tauri::command]
+pub fn window_chrome(app: AppHandle, chrome: crate::chrome::Chrome) -> Result<(), String> {
+    crate::chrome::apply(&app, chrome)
+}
+
+#[tauri::command]
+pub fn window_maximize_area(app: AppHandle, rect: Option<crate::chrome::Area>) -> Result<(), String> {
+    crate::chrome::maximize_area(&app, rect)
+}

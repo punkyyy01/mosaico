@@ -2,17 +2,19 @@
   import { onMount, tick, untrack } from "svelte";
   import { SIDEBAR } from "../core/model";
   import { ACTIONS, comboFromEvent } from "../core/shortcuts";
+  import { hexRgb, onAccent, themeOf } from "../core/theme";
   import * as bridge from "../platform/bridge";
   import * as store from "../state/store.svelte";
   import { app, ui } from "../state/store.svelte";
   import Dialogs from "./Dialogs.svelte";
   import { drag } from "./drag.svelte";
   import Icon from "./Icon.svelte";
-  import MainStrip from "./MainStrip.svelte";
+  import ProviderIcon from "./ProviderIcon.svelte";
   import Search from "./Search.svelte";
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
-  import Toast from "./Toast.svelte";
+  import TitleBar from "./TitleBar.svelte";
+  import WindowControls from "./WindowControls.svelte";
   import Workbench from "./Workbench.svelte";
 
   onMount(() => {
@@ -44,6 +46,19 @@
   $effect(() => {
     const views = store.visibleViews();
     untrack(() => store.syncViews(views));
+  });
+
+  // Tema y acento: la interfaz y el marco de Windows cambian juntos.
+  $effect(() => {
+    const { theme, accent, titleBar } = app.settings;
+    const t = themeOf(theme);
+    const color = accent ?? t.accent;
+    const root = document.documentElement;
+    root.dataset.theme = t.id;
+    root.style.setProperty("--accent", color);
+    root.style.setProperty("--accent-text", onAccent(color));
+    if (!ui.ready) return;
+    bridge.setChrome({ dark: t.dark, background: hexRgb(t.bg), integrated: titleBar === "integrated" }).catch((e) => store.toast(String(e)));
   });
 
   // Diálogos y arrastres necesitan dibujarse donde están las páginas.
@@ -106,7 +121,7 @@
     ui.dragging = true;
     const move = (e: PointerEvent) => {
       // Arrastrar mucho hacia la izquierda pasa al modo compacto.
-      app.sidebar.compact = e.clientX < SIDEBAR.min - 60;
+      app.sidebar.compact = e.clientX < SIDEBAR.min - 70;
       if (!app.sidebar.compact) app.sidebar.width = Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, e.clientX));
     };
     const end = () => {
@@ -121,40 +136,37 @@
   const onContextMenu = (e: MouseEvent) => {
     if (!(e.target instanceof Element && e.target.matches("input"))) e.preventDefault();
   };
-  const onResize = () => (ui.dpr = window.devicePixelRatio);
-  const combo = $derived(app.settings.shortcuts.focusMode);
+  const NARROW = 860;
+  const onResize = () => {
+    ui.dpr = window.devicePixelRatio;
+    ui.narrow = window.innerWidth < NARROW;
+  };
+  onResize();
+
+  const sidebar = $derived(app.sidebar.visible && !ui.focusMode);
+  const compact = $derived(app.sidebar.compact || ui.narrow);
+  const integrated = $derived(app.settings.titleBar === "integrated");
+  // El acompañante del cursor no puede dibujarse sobre una página hasta que la tapa su captura.
+  const ghostX = $derived(
+    ui.covered ? Math.min(drag.x + 14, window.innerWidth - 240) : Math.max(4, Math.min(drag.x + 14, ui.area.x - 232)),
+  );
 </script>
 
 <svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} onresize={onResize} />
 
 {#if ui.ready}
-  <div class="shell">
-    {#if app.sidebar.visible && !ui.focusMode}
-      <Sidebar />
+  <div class="shell" class:no-sidebar={!sidebar} class:framed={!integrated} style:--caption={integrated ? "138px" : "0px"}>
+    {#if sidebar}
+      <Sidebar {compact} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="resizer" title="Arrastra para redimensionar" onpointerdown={resizeSidebar}></div>
     {/if}
     <main>
-      {#if ui.focusMode}
-        <div class="bar">
-          <span>Concentración</span>
-          <Toast inline />
-          <span class="grow"></span>
-          <button onclick={() => store.runAction("focusMode")}>Salir <kbd>{combo}</kbd></button>
-        </div>
-      {:else if !app.sidebar.visible}
-        <div class="bar">
-          <button class="icon" title="Mostrar barra lateral" aria-label="Mostrar barra lateral" onclick={() => (app.sidebar.visible = true)}><Icon name="sidebar" size={14} /></button>
-          <button class="icon" title="Nueva conversación" aria-label="Nueva conversación" onclick={() => store.newTab()}><Icon name="newChat" size={14} /></button>
-          <button class="icon" title="Buscar" aria-label="Buscar" onclick={() => store.runAction("search")}><Icon name="search" size={14} /></button>
-          <span class="grow"></span>
-          <button class="icon" title="Configuración" aria-label="Configuración" onclick={() => store.runAction("settings")}><Icon name="settings" size={14} /></button>
-        </div>
-      {/if}
-      {#if app.settings.tabLayout === "horizontal" && !ui.focusMode}<MainStrip />{/if}
+      <TitleBar />
       <Workbench />
     </main>
   </div>
+  {#if integrated}<WindowControls />{/if}
   <!-- Se muestran cuando las páginas ya se han sustituido por su captura. -->
   {#if ui.covered && ui.overlay === "settings"}<Settings />{/if}
   {#if ui.covered && ui.overlay === "search"}<Search />{/if}
@@ -163,9 +175,15 @@
     {#each drag.preview ?? [] as box, i (i)}
       <div class="preview" class:moved={box.moved} style:left="{box.rect.x}px" style:top="{box.rect.y}px" style:width="{box.rect.width}px" style:height="{box.rect.height}px"></div>
     {/each}
-    <div class="ghost" style:left="{Math.min(drag.x + 12, window.innerWidth - 232)}px" style:top="{drag.y + 10}px">
-      <div class="ellipsis">{drag.source.label}</div>
-      <div class="ellipsis hint" class:blocked={drag.target?.blocked}>{drag.target?.label ?? "Suelta fuera o pulsa Esc para cancelar"}</div>
+    <div class="ghost" style:left="{ghostX}px" style:top="{drag.y + 12}px">
+      <span class="icon-slot">
+        {#if drag.source.providerId}<ProviderIcon providerId={drag.source.providerId} favicon={drag.source.favicon} size={16} />
+        {:else}<Icon name={drag.source.kind === "workspace" ? "layers" : "mosaic"} size={15} />{/if}
+      </span>
+      <div class="words">
+        <div class="ellipsis">{drag.source.label}</div>
+        <div class="ellipsis hint" class:blocked={drag.target?.blocked}>{drag.target?.label ?? "Suelta fuera o pulsa Esc para cancelar"}</div>
+      </div>
     </div>
   {/if}
 {:else if ui.loadError}
@@ -173,17 +191,16 @@
 {/if}
 
 <style>
-  .shell { display: flex; height: 100%; border-top: var(--line) solid var(--border); }
-  .resizer { position: relative; flex: none; width: 5px; cursor: col-resize; background: var(--bg-app); }
-  .resizer::after { content: ""; position: absolute; inset: 0 0 0 auto; width: var(--line); background: var(--border); transition: background-color var(--fast) var(--ease); }
-  .resizer:hover::after { background: var(--accent); }
+  .shell { display: flex; height: 100%; background: var(--bg-app); }
+  .shell.framed { border-top: var(--line) solid var(--border); }
+  .resizer { position: relative; flex: none; width: 6px; cursor: col-resize; }
+  .resizer::after { content: ""; position: absolute; top: var(--titlebar); bottom: var(--space-2); left: 2px; width: 2px; border-radius: 1px; background: transparent; transition: background-color var(--fast) var(--ease); }
+  .resizer:hover::after, .resizer:active::after { background: var(--accent); }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .bar { display: flex; align-items: center; gap: var(--space-2); flex: none; height: var(--control); padding: 0 var(--space-2); font-size: var(--text-s); color: var(--text-faint); border-bottom: var(--line) solid var(--border); }
-  .bar .icon { width: 26px; height: 24px; }
-  .bar button:not(.icon) { height: 22px; font-size: var(--text-s); }
-  .grow { flex: 1; }
-  .ghost { position: fixed; z-index: 30; width: 220px; padding: var(--space-1) var(--space-3); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-s); pointer-events: none; }
-  .ghost .hint { color: var(--accent); }
+  .ghost { position: fixed; z-index: 45; display: flex; align-items: center; gap: var(--space-2); width: 224px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); background: var(--bg-overlay); border: var(--line) solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-s); pointer-events: none; animation: appear var(--fast) var(--ease); }
+  .icon-slot { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--radius-s); background: var(--bg-hover); }
+  .words { min-width: 0; }
+  .ghost .hint { color: var(--accent-fg); }
   .ghost .hint.blocked { color: var(--danger); }
   .preview { position: fixed; z-index: 29; border: var(--line) dashed var(--border-strong); border-radius: var(--radius); pointer-events: none; transition: left var(--medium) var(--ease), top var(--medium) var(--ease), width var(--medium) var(--ease), height var(--medium) var(--ease); }
   .preview.moved { border: 2px solid var(--accent); background: var(--accent-soft); }

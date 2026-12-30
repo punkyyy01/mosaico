@@ -2,6 +2,8 @@
   import * as model from "../core/model";
   import { app, closeOverlay, conversationCount, deleteWorkspace, focusActiveView, toast, ui } from "../state/store.svelte";
   import { autofocus } from "./focus";
+  import LayoutPicker from "./LayoutPicker.svelte";
+  import Mark from "./Mark.svelte";
 
   let name = $state("");
   let color = $state(model.WORKSPACE_COLORS[0]);
@@ -43,6 +45,30 @@
     }
   }
 
+  let templateName = $state("");
+  $effect(() => {
+    if (ui.dialog?.kind === "template") templateName = `Plantilla ${app.templates.length + 1}`;
+  });
+
+  function saveTemplate(event: SubmitEvent) {
+    event.preventDefault();
+    if (ui.dialog?.kind !== "template" || !templateName.trim()) return;
+    if (model.saveTemplate(app, ui.dialog.mainId, templateName.trim())) toast("Plantilla guardada");
+    close();
+  }
+
+  function welcomed() {
+    app.settings.welcomed = true;
+    close();
+  }
+
+  const TOUR: [string, string][] = [
+    ["Arrastra lo que sea", "Desde los accesos rápidos, las pestañas o la barra lateral: a un panel, a un grupo, a un borde o a otro espacio. Verás el resultado antes de soltar; Esc cancela."],
+    ["Mosaicos a tu medida", "«Nuevo mosaico» ofrece columnas, filas, 2×2 o la tuya. Guarda como plantilla las que repitas."],
+    ["Todo desde el teclado", "Ctrl+K busca conversaciones y ejecuta acciones. F2 renombra y el modo de concentración quita todo lo demás."],
+    ["Tu aspecto", "Grafito, Terracota, OLED o Claro, con el acento que quieras, en Configuración → Apariencia."],
+  ];
+
   function saveWorkspace(event: SubmitEvent) {
     event.preventDefault();
     if (ui.dialog?.kind !== "workspace" || !name.trim()) return;
@@ -67,7 +93,7 @@
 {#if ui.dialog}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={(e) => e.target === e.currentTarget && (ui.overlay ? close() : closeOverlay())}>
-    <div class="box" class:wide={ui.dialog.kind === "removeWorkspace"} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="box" class:wide={ui.dialog.kind === "removeWorkspace" || ui.dialog.kind === "welcome"} class:layouts={ui.dialog.kind === "layouts"} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
       {#if ui.dialog.kind === "confirm"}
         <h2 id="dialog-title">{ui.dialog.title}</h2>
         <p>{ui.dialog.message}</p>
@@ -99,6 +125,26 @@
             {/if}
           </footer>
         {/if}
+      {:else if ui.dialog.kind === "layouts"}
+        <LayoutPicker />
+      {:else if ui.dialog.kind === "template"}
+        <h2 id="dialog-title">Guardar como plantilla</h2>
+        <form onsubmit={saveTemplate}>
+          <p>Se guarda la forma de los paneles, no las conversaciones.</p>
+          <input type="text" data-capture-keys aria-label="Nombre de la plantilla" maxlength="40" bind:value={templateName} use:autofocus />
+          <footer>
+            <button type="button" class="secondary" onclick={close}>Cancelar</button>
+            <button type="submit" class="primary" disabled={!templateName.trim()}>Guardar</button>
+          </footer>
+        </form>
+      {:else if ui.dialog.kind === "welcome"}
+        <div class="hero"><Mark size={30} /><h2 id="dialog-title">Te presentamos el nuevo Mosaico</h2></div>
+        <ol>
+          {#each TOUR as [title, body] (title)}
+            <li><strong>{title}</strong><span>{body}</span></li>
+          {/each}
+        </ol>
+        <footer><button class="primary" use:autofocus onclick={welcomed}>Empezar</button></footer>
       {:else}
         <h2 id="dialog-title">{ui.dialog.id ? "Editar espacio" : "Nuevo espacio"}</h2>
         <form onsubmit={saveWorkspace}>
@@ -129,7 +175,16 @@
   h2 { margin-bottom: var(--space-3); font-size: var(--text-l); font-weight: var(--weight-bold); }
   p { color: var(--text-dim); }
   .box.wide { width: min(470px, 100%); }
-  input { width: 100%; }
+  .box.layouts { width: min(520px, 100%); }
+  .box { max-height: 100%; overflow-y: auto; }
+  form p { margin-bottom: var(--space-3); }
+  .hero { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+  .hero h2 { margin: 0; }
+  ol { display: flex; flex-direction: column; gap: var(--space-3); list-style: none; padding: 0; margin: 0; }
+  li { display: flex; flex-direction: column; padding-left: var(--space-3); border-left: 2px solid var(--accent-line); }
+  li strong { font-weight: var(--weight-medium); }
+  li span { font-size: var(--text-s); color: var(--text-dim); }
+  input[type="text"] { width: 100%; }
   .target { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); white-space: nowrap; }
   .target select { flex: 1; min-width: 0; }
   .warn { margin-top: var(--space-2); color: var(--danger); font-size: var(--text-s); }

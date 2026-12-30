@@ -1,3 +1,30 @@
+# Resultados de 0.4.0-alpha.1 (30-12-2026)
+
+| Conjunto | Resultado |
+|---|---|
+| Rust (`build.ps1 test`) | 14/14 |
+| TypeScript (`npm test`) | 42/42 |
+| `node tests/e2e.mjs` | 80/80 |
+| `node tests/e2e-mosaic.mjs` | 49/49 |
+| `svelte-check` | 0 errores, 47 avisos de obsolescencia |
+
+Revisión visual con `tests/visual.mjs` (datos ficticios, sin sesión, 125 %): 1600×900, 1366×728 y
+900×600 px, los temas Grafito, Claro, Terracota y OLED, barra compacta y pestañas horizontales.
+
+Rendimiento, una ejecución por escenario (mismas condiciones que en secciones anteriores):
+
+| Escenario | Memoria | CPU |
+|---|---|---|
+| Sin pestañas | 100 MB | 0,3 % |
+| 1 pestaña (ChatGPT) | 192 MB | 2,0 % |
+| 4 pestañas, 1 visible | 702 MB | 7,3 % |
+| Las mismas, 3 suspendidas | 363 MB | 1,1 % |
+| 4 paneles visibles | 892 MB | 11,1 % |
+
+Interfaz lista en 0,57–0,61 s.
+
+---
+
 # Resultados de 0.3.0-alpha.3 (29-12-2026)
 
 ## Pruebas automáticas

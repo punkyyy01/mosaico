@@ -41,12 +41,23 @@
   import sliders from "@lucide/svelte/icons/sliders-horizontal";
   import star from "@lucide/svelte/icons/star";
   import audio from "@lucide/svelte/icons/volume-2";
+  import home from "@lucide/svelte/icons/house";
+  import mosaic from "@lucide/svelte/icons/layout-dashboard";
+  import chevronRight from "@lucide/svelte/icons/chevron-right";
+  import chevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
+  import minimize from "@lucide/svelte/icons/minus";
+  import maximize from "@lucide/svelte/icons/square";
+  import unmaximize from "@lucide/svelte/icons/copy";
+  import bookmark from "@lucide/svelte/icons/bookmark";
+  import trash from "@lucide/svelte/icons/trash-2";
+  import enter from "@lucide/svelte/icons/corner-down-left";
   import warning from "@lucide/svelte/icons/triangle-alert";
 
   const ICONS = {
     grip, back, forward, check, chevronDown, chevronUp, close, splitRight, copy, closeAll, merge, performance, external, eye, eyeOff,
     focus, globe, history, info, keyboard, layers, lock, expand, restore, moon, more, navigation, newChat,
     palette, panels, pin, plus, reload, splitDown, search, settings, shield, sidebar, sliders, star, audio, warning,
+    home, mosaic, chevronRight, chevronsUpDown, minimize, maximize, unmaximize, bookmark, trash, enter,
   };
   export type IconName = keyof typeof ICONS;
 </script>
@@ -56,4 +67,4 @@
   const Glyph = $derived(ICONS[name]);
 </script>
 
-<Glyph {size} strokeWidth={1.75} aria-hidden="true" style="flex:none" />
+<Glyph {size} strokeWidth={1.6} aria-hidden="true" style="flex:none" />

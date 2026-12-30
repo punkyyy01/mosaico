@@ -1,4 +1,4 @@
-# Mosaico (nombre provisional) — 0.3.0-alpha.7
+# Mosaico (nombre provisional) — 0.4.0-alpha.1
 
 Espacio de trabajo de escritorio para usar varios servicios de IA a la vez (ChatGPT, Codex,
 Claude, Claude Code, Gemini, Perplexity y cualquier URL que añadas), en pestañas y paneles,
@@ -6,7 +6,8 @@ con las interfaces web oficiales y tus propias cuentas. Windows 11 x64.
 
 ## Instalar
 
-La última versión publicada es la 0.3.0-alpha.7.
+La última versión publicada es la 0.3.0-alpha.7; la 0.4.0-alpha.1 (interfaz nueva) aún no está
+publicada y se compila desde el código.
 
 1. Descarga **[Mosaico-Setup-0.3.0-alpha.7.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.3.0-alpha.7/Mosaico-Setup-0.3.0-alpha.7.exe)**.
 2. Ábrelo y sigue el asistente. Se instala solo para tu usuario, sin permisos de administrador.
@@ -40,7 +41,9 @@ trabajar en esa carpeta desde la web o el móvil.
   para una pestaña interna; al borde de la superficie para ocupar todo un lateral; a la barra
   lateral para sacarla; a otro espacio. La cabecera mueve o intercambia el panel entero. Se ve el
   resultado antes de soltar y Esc cancela.
-- **Espacios de trabajo:** opcionales, con nombre, color e icono.
+- **Espacios de trabajo:** opcionales, con nombre, color e icono, desde el selector superior.
+- **Inicio y distribuciones:** recientes, mosaicos, distribuciones predefinidas y plantillas propias.
+- **Temas:** Grafito, Terracota, OLED y Claro, con color de acento.
 - **Barra lateral:** completa, compacta u oculta; pestañas horizontales como alternativa.
 - **Buscar (Ctrl+K):** conversaciones, mosaicos, acciones, servicios, espacios y cerradas, solo por
   títulos y direcciones.

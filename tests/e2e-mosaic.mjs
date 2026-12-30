@@ -7,8 +7,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
+import { createRequire } from "node:module";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.7/mosaico.exe");
+const { version } = createRequire(import.meta.url)("../package.json");
+
+const EXE = resolve(import.meta.dirname, `../release/Mosaico-${version}/mosaico.exe`);
 const SHOTS = process.env.MOSAICO_SHOTS;
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e03-"));
 const data = join(root, "data");
@@ -120,12 +123,19 @@ async function glide(from, to, steps = 6) {
   for (let i = 1; i <= steps; i++) await mouse("mouseMoved", { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }, 1);
 }
 /** Arrastre completo. `to` se evalúa con el arrastre ya empezado (hay destinos que aparecen entonces). */
-async function drag(from, to, { hold = 0, before } = {}) {
+async function drag(from, to, { hold = 0, before, via } = {}) {
   await press(from);
   const nudge = { x: from.x + 10, y: from.y + 10 };
   await glide(from, nudge, 2);
+  // Parada intermedia para los destinos que se despliegan al detenerse encima.
+  let last = nudge;
+  if (via) {
+    last = await at(via);
+    await glide(nudge, last);
+    await sleep(800);
+  }
   const end = typeof to === "function" ? await to() : to;
-  await glide(nudge, end);
+  await glide(last, end);
   await sleep(250 + hold);
   await before?.(end);
   await mouse("mouseReleased", end, 0);
@@ -345,7 +355,9 @@ try {
   // Con las dos distribuciones no caben al lado ni apiladas (mínimo 280x190 por panel).
   const untouched = structure();
   await dragRows(() => head(server3), () => head(dev));
-  check("10. si no caben se rechaza sin cambiar nada", structure() === untouched);
+  const now = structure();
+  const d = [...now].findIndex((ch, k) => ch !== untouched[k]);
+  check("10. si no caben se rechaza sin cambiar nada", now === untouched, d < 0 ? "" : `${untouched.slice(d - 60, d + 50)} >>> ${now.slice(d - 60, d + 50)}`);
   windows("size", "-W", "1920", "-Ht", "1100");
   await sleep(1200);
   await dragRows(() => head(server3), () => head(dev));
@@ -372,9 +384,9 @@ try {
   const marked = marks.size;
 
   // 15. Entre espacios.
-  await drag(await at(`aside [data-drop-conv="c10"]`), () => at(`[data-drop-workspace="w2"]`));
-  check("15. conversación movida a otro espacio", same(idsOf(workspace(1).tabs[0] ?? { root: { type: "pane", tabs: [] } }), ["c10"]));
-  await drag(await at(`aside [data-drop-conv="c11"]`), () => at(`[data-drop-workspace="w2"]`));
+  await drag(await at(`aside [data-drop-conv="c10"]`), () => at(`[data-drop-workspace="w2"]`), { via: "[data-drop-switcher]" });
+  check("15. conversación movida a otro espacio", same(idsOf(workspace(1).tabs[0] ?? { root: { type: "pane", tabs: [] } }), ["c10"]), JSON.stringify([state().workspaces.map((w) => [w.id, w.tabs.map(idsOf)]), await s(`[...document.querySelectorAll('[data-drop-workspace]')].map(e=>e.dataset.dropWorkspace).join()`)]));
+  await drag(await at(`aside [data-drop-conv="c11"]`), () => at(`[data-drop-workspace="w2"]`), { via: "[data-drop-switcher]" });
   check("15. el espacio de destino recibe cada una como pestaña", workspace(1).tabs.length === 2);
 
   // 19. Nada de lo anterior recreó las vistas que seguían abiertas.
@@ -424,6 +436,39 @@ try {
   await saved();
   const last = workspace().tabs.find((t) => t.id === mosaic.id);
   check("21. con una sola vuelve a ser una pestaña individual", last && idsOf(last).length === 1 && last.name === null && (await s(`!document.querySelector('aside [data-drop-conv]') && document.querySelectorAll('.workbench .splitter').length===0`)));
+
+  // 23. Arrastrar desde los accesos rápidos: la conversación nace en el destino.
+  const quick = () => at(`[data-drop-quick="custom-e2e"]`);
+  // Las nuevas comparten dirección: aquí se cuentan los ids reales, sin alias.
+  const realIds = () => rawState().workspaces.flatMap((w) => w.tabs.flatMap(idsOf)).sort();
+  const fresh = (before) => realIds().filter((id) => !before.includes(id));
+  const tabWith = (id) => rawState().workspaces.flatMap((w) => w.tabs.map((t) => [w.id, t])).find(([, t]) => idsOf(t).includes(id));
+  const single = () => state().workspaces[0].tabs.filter((t) => idsOf(t).length === 1);
+  await s(`document.querySelector('aside [data-drop-main="${mosaic.id}"]').click()`);
+  await sleep(500);
+
+  let had = realIds();
+  await drag(await quick(), await head(single().at(-1).id));
+  let added = fresh(had);
+  check("23. acceso rápido sobre una pestaña: crea una sola conversación y las agrupa", added.length === 1 && idsOf(tabWith(added[0])[1]).length === 2, JSON.stringify(added));
+
+  const target = tabWith(added[0])[1];
+  await sleep(800);
+  had = realIds();
+  await drag(await quick(), await zone(panesOf(target.root)[0].id, 0.5, 0.5));
+  added = fresh(had);
+  check("23. acceso rápido al centro de un panel: pestaña interna en ese panel", added.length === 1 && panesOf(tabWith(added[0])[1].root).find((p) => p.tabs.includes(added[0])).id === panesOf(target.root)[0].id && panesOf(tabWith(added[0])[1].root)[0].tabs.length === 2, JSON.stringify(added));
+
+  await sleep(800);
+  had = realIds();
+  await drag(await quick(), () => at(`[data-drop-workspace="w2"]`), { via: "[data-drop-switcher]" });
+  added = fresh(had);
+  check("23. acceso rápido a otro espacio", added.length === 1 && tabWith(added[0])?.[0] === "w2", JSON.stringify(added));
+
+  await sleep(500);
+  had = realIds();
+  await drag(await quick(), await zone(panesOf(target.root)[0].id, 0.5, 0.5), { before: () => key("Escape", "Escape") });
+  check("23. Esc cancela sin crear nada", fresh(had).length === 0 && (await s(`!document.querySelector('.preview')`)), JSON.stringify(fresh(had)));
   await close();
 
   // 18. Migración de una distribución dividida de 0.2.

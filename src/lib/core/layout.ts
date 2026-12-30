@@ -22,9 +22,11 @@ export interface SplitterBox {
 }
 
 export const MIN_PANE = { width: 280, height: 190 };
-export const GAP = 5;
+export const GAP = 6;
 /** Alto de la cabecera de cada panel; coincide con --header. */
-export const PANE_HEADER = 40;
+export const PANE_HEADER = 34;
+/** Borde de cada panel: la vista web se dibuja por dentro para que el panel activo se vea. */
+export const PANE_BORDER = 1;
 /** Franja junto al borde de la superficie que divide la distribución completa. */
 export const EDGE = 22;
 
@@ -117,7 +119,8 @@ export function canSplit(pane: Rect, dir: Direction): boolean {
 export type Side = "left" | "right" | "top" | "bottom";
 export type DropZone = "center" | Side;
 
-export function dropZone(rect: Rect, x: number, y: number): DropZone {
+/** `previous`: la zona anterior en ese panel; se mantiene junto a la frontera para no parpadear. */
+export function dropZone(rect: Rect, x: number, y: number, previous?: DropZone): DropZone {
   const fx = (x - rect.x) / rect.width;
   const fy = (y - rect.y) / rect.height;
   const edges: [Side, number][] = [
@@ -127,7 +130,12 @@ export function dropZone(rect: Rect, x: number, y: number): DropZone {
     ["bottom", 1 - fy],
   ];
   const [zone, distance] = edges.reduce((best, e) => (e[1] < best[1] ? e : best));
-  return distance < 0.25 ? zone : "center";
+  const next: DropZone = distance < 0.25 ? zone : "center";
+  if (!previous || previous === next) return next;
+  const margin = 0.03;
+  if (previous === "center") return distance > 0.25 - margin ? "center" : next;
+  const held = edges.find((e) => e[0] === previous)![1];
+  return held < 0.25 + margin && held - distance < margin ? previous : next;
 }
 
 /** Borde exterior de la superficie bajo el puntero, si está en la franja. */

@@ -2,6 +2,14 @@
 
 Nada de esta lista está verificado: necesita tus cuentas, tu hardware o ratón y teclado reales.
 
+## Nuevo en 0.4
+- [ ] Al abrir 0.4 siguen tus pestañas, espacios, sesiones y preferencias.
+- [ ] Arrastrar con tu ratón un acceso rápido a una pestaña, un grupo, un panel, un mosaico y otro espacio.
+- [ ] Barra de título integrada: arrastrar, doble clic, Aero Snap, bordes de redimensionado y el
+      menú de distribuciones al pasar por maximizar.
+- [ ] Los cuatro temas y un color de acento propio con conversaciones reales abiertas.
+- [ ] Escala de Windows al 100 % y 150 %, y segundo monitor con otra escala.
+
 ## Nuevo en 0.3
 - [ ] Al abrir 0.3 siguen tus pestañas y sesiones, con la distribución como mosaico.
 - [ ] Arrastrar con tu ratón conversaciones reales: que la imagen de fondo y la previsualización no tarden.

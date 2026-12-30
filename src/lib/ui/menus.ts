@@ -34,11 +34,20 @@ export const providerMenu = (paneId?: string) =>
 
 export function favoriteMenu(providerId: string) {
   const main = model.activeMain(model.activeWorkspace(app));
+  const favorites = app.settings.favoriteProviders;
+  const shown = store.favorites().map((p) => p.id);
+  const at = shown.indexOf(providerId);
   return popup([
     { text: "Nueva pestaña principal", action: () => store.newTab(providerId) },
     { text: "Pestaña interna en el panel actual", enabled: !!main, action: () => main && store.newTab(providerId, model.activePane(main).id) },
     { text: "En una división a la derecha", enabled: !!main, action: () => store.newInSplit(providerId, "right") },
     { text: "En una división abajo", enabled: !!main, action: () => store.newInSplit(providerId, "bottom") },
+    separator,
+    ...(at > 0 ? [{ text: "Mover antes", action: () => store.placeProvider(providerId, shown[at - 1], false) }] : []),
+    ...(at >= 0 && at < shown.length - 1 ? [{ text: "Mover después", action: () => store.placeProvider(providerId, shown[at + 1], true) }] : []),
+    ...(favorites.includes(providerId) ? [{ text: "Quitar de accesos rápidos", action: () => store.toggleFavorite(providerId) }] : []),
+    { text: "Ocultar la fila de accesos rápidos", action: () => (app.settings.showQuickAccess = false) },
+    { text: "Gestionar accesos rápidos…", action: () => store.openOverlay("settings", "providers") },
   ]);
 }
 
@@ -187,7 +196,12 @@ function mosaicItems(main: MainTab): Items {
       text: "Distribución",
       items: [
         ...PRESETS.map(([preset, text]) => ({ text, action: () => { store.activateMain(main.id); model.arrange(app, main.id, preset); } })),
+        { text: "Tres columnas", action: () => store.applyShape(main.id, model.PRESET_SHAPES.find((s) => s.id === "three")!.shape) },
+        ...(app.templates.length
+          ? [separator, ...app.templates.map((t) => ({ text: t.name, action: () => store.applyShape(main.id, t.shape) }))]
+          : []),
         separator,
+        ...(main.root.type === "split" ? [{ text: "Guardar como plantilla…", action: () => (ui.dialog = { kind: "template", mainId: main.id }) }] : []),
         { text: "Equilibrar tamaños", action: () => model.balance(main.root) },
       ],
     },

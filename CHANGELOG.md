@@ -1,5 +1,20 @@
 # Cambios
 
+## 0.4.0-alpha.1 — sin publicar
+
+Rediseño completo de la interfaz. Los datos y sesiones se conservan; antes del primer guardado se
+copia el estado anterior (`state.rev{N}.json`).
+
+- Sistema visual nuevo, temas Grafito, Terracota, OLED y Claro, y color de acento.
+- Barra de título integrada (opcional) con botones de ventana propios.
+- Barra lateral con selector de espacio arriba, «Fijadas» y «Abiertas»; compacta rehecha.
+- Pantalla de inicio general y paneles vacíos mínimos que abren la conversación en ese panel.
+- Selector de distribuciones (dos columnas, dos filas, tres, principal y dos, 2×2, libre) y
+  plantillas propias.
+- Los accesos rápidos se arrastran a pestañas, grupos, paneles, mosaicos y espacios.
+- Arrastre unificado, con previsualización, apertura al detenerse y desplazamiento automático.
+- Buscador con acciones recientes; configuración con búsqueda y vista previa; recorrido de bienvenida.
+
 ## 0.3.0-alpha.7
 
 - Selector permanente de espacios al pie de la barra lateral: cambiar con un clic, crear, renombrar, reordenar arrastrando y soltar encima conversaciones, paneles o mosaicos.

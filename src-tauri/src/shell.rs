@@ -20,8 +20,10 @@ pub fn create_main(app: &mut tauri::App, data_dir: Option<PathBuf>) -> tauri::Re
         .title("Mosaico")
         .inner_size(1280.0, 800.0)
         .min_inner_size(720.0, 480.0)
-        .background_color(tauri::window::Color(31, 30, 28, 255))
+        .background_color(tauri::window::Color(21, 21, 23, 255))
         .theme(Some(tauri::Theme::Dark))
+        // Barra de título integrada; la interfaz puede volver a la de Windows según la preferencia.
+        .decorations(false)
         // El arrastre de archivos debe llegar a las páginas, no a Tauri.
         .disable_drag_drop_handler();
     if let Some(dir) = data_dir {
@@ -31,7 +33,7 @@ pub fn create_main(app: &mut tauri::App, data_dir: Option<PathBuf>) -> tauri::Re
     let handle = app.handle().clone();
     // HWND no es Send; viaja como entero hasta el hilo principal.
     let raw = window.hwnd()?.0 as isize;
-    browser::native::tint_title_bar(HWND(raw as *mut _));
+    browser::native::tint_title_bar(HWND(raw as *mut _), [21, 21, 23], true);
     window.with_webview(move |platform| {
         browser::init(handle, HWND(raw as *mut _), platform.environment(), platform.controller());
     })?;

@@ -1,14 +1,16 @@
 # Mosaico (nombre provisional)
 
 Gestor de escritorio de servicios de IA web en pestañas y paneles. Tauri 2 + Rust + Svelte 5 +
-WebView2, solo Windows 11 x64. Versión 0.3.0-alpha.7. Responder en español.
+WebView2, solo Windows 11 x64. Versión 0.4.0-alpha.1. Responder en español.
 
 ## Estado y fases
 1. Base funcional — entregada (29-12-2026).
 2. Rediseño de la interfaz (0.2.0-alpha.2) — **entregado** (29-12-2026); sistema en `docs/DISENO.md`.
 3. Mosaicos y pestañas principales (0.3.0-alpha.3) — entregado (29-12-2026), sin publicar.
    Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
-4. Instalador y publicación en GitHub — entregados. Falta nombre definitivo, identidad y firma.
+4. Rediseño completo de UI/UX (0.4.0-alpha.1) — implementado y probado (30-12-2026), en main
+   sin release; pendiente de revisión del autor.
+5. Instalador y publicación en GitHub — entregados. Falta nombre definitivo, identidad y firma.
 
 ## Reglas del proyecto
 - Solo interfaces web oficiales: sin APIs privadas, scraping, suplantación de navegador ni
@@ -30,6 +32,8 @@ WebView2, solo Windows 11 x64. Versión 0.3.0-alpha.7. Responder en español.
 - Cargo no está en el PATH: usar `build.ps1`. Enlazado estático de libunwind vía `crt-static`.
 - Comando IPC nuevo: añadirlo en `build.rs`, `lib.rs` y `capabilities/main.json`.
 - Atajos: `core/shortcuts.ts` y `src-tauri/src/keys.rs` deben nombrar las teclas igual.
+- Las pruebas de arrastre con conversaciones nuevas comparan ids reales: el alias por dirección
+  las llama a todas `c0`.
 - WebView2 no emite cambio de zoom cuando se asigna por código.
 - `CapturePreview` tarda 1,5 s en páginas reales: la imagen de fondo usa `Page.captureScreenshot`
   con `fromSurface: false` (200 ms). Con las vistas ya ocultas la captura sale vacía.

@@ -99,6 +99,24 @@ export interface Settings {
   providerOrder: string[];
   hiddenProviders: string[];
   favoriteProviders: string[];
+  theme: "graphite" | "terracotta" | "oled" | "light";
+  /** null = el terracota propio del tema. */
+  accent: string | null;
+  showQuickAccess: boolean;
+  titleBar: "integrated" | "system";
+  /** La bienvenida ya se vio o se descartó. */
+  welcomed: boolean;
+  /** Últimas acciones ejecutadas desde el buscador. */
+  recentActions: string[];
+}
+
+/** Forma de un mosaico sin contenido, para reutilizarla. */
+export type Shape = { dir: Direction; ratio: number; a: Shape; b: Shape } | null;
+
+export interface LayoutTemplate {
+  id: string;
+  name: string;
+  shape: Shape;
 }
 
 export interface AppState {
@@ -111,5 +129,7 @@ export interface AppState {
   closed: ClosedItem[];
   customProviders: Provider[];
   settings: Settings;
+  /** Distribuciones guardadas por el usuario. */
+  templates: LayoutTemplate[];
   sidebar: { visible: boolean; width: number; compact: boolean };
 }

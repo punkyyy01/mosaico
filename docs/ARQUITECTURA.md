@@ -65,7 +65,7 @@ previsualización aplica el mismo movimiento a una copia, así que lo que se ve 
 Cada vista nativa se identifica por el id de su conversación: cambiarla de sitio solo cambia su
 rectángulo en `views_sync`, sin recrearla.
 
-**Versión del estado.** `version: 2`. `readState` lee también el formato de 0.1/0.2, repara ids
+**Versión del estado.** `version: 2`, `revision: 4` (añade tema, acento, barra de título y plantillas). `readState` lee también el formato de 0.1/0.2, repara ids
 repetidos y referencias rotas y declara lo que tocó; en ese caso se copia antes el archivo
 (`state.preserved-*.json`). Si no se puede leer ni copiar, la aplicación no escribe.
 
@@ -77,7 +77,9 @@ repetidos y referencias rotas y declara lo que tocó; en ese caso se copia antes
 - Rust devuelve hechos (título, URL, carga, descargas…) como `view-event`.
 - Las vistas nativas tapan el HTML: bajo un diálogo, la configuración, el buscador o un arrastre
   se capturan, se ocultan y se pinta la imagen (ver `DISENO.md`).
-  se ocultan. Los menús son nativos para no tener que ocultarlas.
+  Los menús son nativos para no tener que ocultarlas.
+- La barra de título integrada quita la decoración de Windows; `chrome.rs` aplica tema, color y
+  la ventana transparente del botón de maximizar.
 
 ## Hilos
 

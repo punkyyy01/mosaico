@@ -1,6 +1,7 @@
 // Única puerta entre la interfaz y el núcleo nativo.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export interface ViewSpec {
   id: string;
@@ -64,3 +65,17 @@ export const onViewEvent = (handler: (event: ViewEvent) => void) =>
 export const onCloseRequested = (handler: () => void) => listen("close-requested", handler);
 export const onDiagnostics = (handler: (processes: ProcessInfo[]) => void) =>
   listen<ProcessInfo[]>("diagnostics", (e) => handler(e.payload));
+
+// ---------- Ventana y barra de título integrada ----------
+
+export const minimizeWindow = () => getCurrentWindow().minimize();
+export const toggleMaximize = () => getCurrentWindow().toggleMaximize();
+export const isMaximized = () => getCurrentWindow().isMaximized();
+/** Pasa por el mismo camino que la X nativa: respeta «Al cerrar la ventana». */
+export const closeWindow = () => getCurrentWindow().close();
+/** Zona del botón maximizar, en píxeles físicos, para las distribuciones de Windows 11. */
+export const maximizeArea = (rect: { x: number; y: number; width: number; height: number } | null) =>
+  invoke<void>("window_maximize_area", { rect });
+export const setChrome = (chrome: { dark: boolean; background: [number, number, number]; integrated: boolean }) =>
+  invoke<void>("window_chrome", { chrome });
+export const onMaximizeHover = (handler: (hover: boolean) => void) => listen<boolean>("maximize-hover", (e) => handler(e.payload));

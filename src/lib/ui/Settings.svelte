@@ -2,7 +2,9 @@
   import { version } from "../../../package.json";
   import * as model from "../core/model";
   import { normalizeUrl } from "../core/providers";
+  import { fold } from "../core/search";
   import { ACTIONS, comboFromEvent, defaultShortcuts, rejectReason } from "../core/shortcuts";
+  import { ACCENTS, THEMES, themeOf } from "../core/theme";
   import type { Provider } from "../core/types";
   import * as bridge from "../platform/bridge";
   import * as store from "../state/store.svelte";
@@ -11,6 +13,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Mark from "./Mark.svelte";
   import ProviderIcon from "./ProviderIcon.svelte";
+  import ShapePreview from "./ShapePreview.svelte";
 
   const SECTIONS: { id: string; label: string; icon: IconName }[] = [
     { id: "general", label: "General", icon: "sliders" },
@@ -24,6 +27,53 @@
     { id: "shortcuts", label: "Atajos de teclado", icon: "keyboard" },
     { id: "about", label: "Acerca de Mosaico", icon: "info" },
   ];
+
+  // Índice del buscador de ajustes: texto visible y sección donde está.
+  const INDEX: [string, string, string?][] = [
+    ["Al iniciar", "general", "restaurar sesión limpio"],
+    ["Proveedor predeterminado", "general", "nueva conversación"],
+    ["Al cerrar la ventana", "general", "bandeja minimizar salir"],
+    ["Tema", "appearance", "grafito terracota oled claro oscuro color"],
+    ["Color de acento", "appearance", "personalizar color"],
+    ["Barra de título", "appearance", "integrada windows marco"],
+    ["Barra lateral compacta", "appearance", "iconos"],
+    ["Mostrar barra lateral", "appearance"],
+    ["Accesos rápidos", "appearance", "favoritos fila"],
+    ["Bienvenida", "appearance", "recorrido tutorial ayuda"],
+    ["Descargas", "navigation", "carpeta archivos"],
+    ["Enlaces que abren ventana nueva", "navigation", "externos navegador"],
+    ["Claude Code en este PC", "navigation", "remote control carpeta"],
+    ["Posición de las pestañas", "tabs", "horizontal vertical"],
+    ["Plantillas de distribución", "tabs", "mosaico guardar"],
+    ["Proveedores y favoritos", "providers", "añadir ocultar ordenar servicio"],
+    ["Espacios de trabajo", "workspaces", "color icono"],
+    ["Suspender pestañas ocultas", "performance", "memoria"],
+    ["Diagnóstico", "performance", "procesos memoria"],
+    ["Borrar datos de navegación", "privacy", "cookies sesiones caché"],
+    ["Restablecer configuración", "privacy"],
+    ["Carpeta de datos", "privacy"],
+    ["Atajos de teclado", "shortcuts", "combinaciones"],
+    ["Versión y licencias", "about"],
+  ];
+  let query = $state("");
+  const found = $derived(
+    query.trim() ? INDEX.filter(([title, , extra]) => fold(query).split(/\s+/).every((w) => fold(`${title} ${extra ?? ""}`).includes(w))) : [],
+  );
+  function go(title: string, section: string) {
+    ui.settingsSection = section;
+    query = "";
+    // Lleva a la vista la fila buscada y la señala un instante.
+    setTimeout(() => {
+      const row = [...document.querySelectorAll<HTMLElement>(".screen .page strong, .screen .page h2")].find((e) => e.textContent === title);
+      const target = row?.closest<HTMLElement>(".row, h2") ?? row;
+      target?.scrollIntoView({ block: "center" });
+      target?.classList.add("flash");
+      setTimeout(() => target?.classList.remove("flash"), 1400);
+    }, 30);
+  }
+
+  const theme = $derived(themeOf(app.settings.theme));
+  const accent = $derived(app.settings.accent ?? theme.accent);
 
   const settings = $derived(app.settings);
   const current = $derived(SECTIONS.find((s) => s.id === ui.settingsSection) ?? SECTIONS[0]);
@@ -101,8 +151,16 @@
 
 <div class="screen" role="dialog" aria-modal="true" aria-label="Configuración">
   <nav>
-    <button class="back" onclick={store.closeOverlay} title="Volver (Esc)"><Icon name="back" size={15} /> Configuración</button>
-    {#each SECTIONS as s (s.id)}
+    <button class="back" onclick={store.closeOverlay} title="Volver (Esc)"><Icon name="back" size={15} /> <span>Configuración</span></button>
+    <input type="search" data-capture-keys placeholder="Buscar ajustes" aria-label="Buscar ajustes" bind:value={query} onkeydown={(e) => { if (e.key === "Enter" && found[0]) go(found[0][0], found[0][1]); if (e.key === "Escape") query ? (query = "") : store.closeOverlay(); }} />
+    {#if query.trim()}
+      {#each found as [title, section] (title)}
+        <button class="item result" onclick={() => go(title, section)}><span class="ellipsis">{title}</span><small>{SECTIONS.find((s) => s.id === section)?.label}</small></button>
+      {:else}
+        <p class="note">Ningún ajuste coincide.</p>
+      {/each}
+    {/if}
+    {#each query.trim() ? [] : SECTIONS as s (s.id)}
       <button class="item" class:current={s.id === current.id} aria-current={s.id === current.id} onclick={() => (ui.settingsSection = s.id)}>
         <Icon name={s.icon} size={15} /><span>{s.label}</span>
       </button>
@@ -138,6 +196,58 @@
           </label>
 
         {:else if current.id === "appearance"}
+          <h2 class="first">Tema</h2>
+          <div class="themes">
+            {#each THEMES as t (t.id)}
+              <button class="theme" aria-pressed={settings.theme === t.id} onclick={() => (settings.theme = t.id)}>
+                <!-- Miniatura de la aplicación con los colores del tema. -->
+                <svg viewBox="0 0 120 72" aria-hidden="true">
+                  <rect width="120" height="72" fill={t.bg} />
+                  <rect x="6" y="8" width="22" height="5" rx="2" fill={t.text} opacity="0.7" />
+                  <rect x="6" y="19" width="26" height="7" rx="2" fill={t.text} opacity="0.12" />
+                  <rect x="6" y="30" width="20" height="4" rx="2" fill={t.text} opacity="0.3" />
+                  <rect x="6" y="39" width="24" height="4" rx="2" fill={t.text} opacity="0.3" />
+                  <rect x="38" y="12" width="38" height="54" rx="3" fill={t.surface} stroke={settings.accent ?? t.accent} />
+                  <rect x="79" y="12" width="35" height="54" rx="3" fill={t.surface} />
+                  <rect x="44" y="18" width="20" height="4" rx="2" fill={t.text} opacity="0.6" />
+                  <rect x="44" y="55" width="26" height="6" rx="3" fill={settings.accent ?? t.accent} />
+                </svg>
+                <strong>{t.name}</strong><small>{t.help}</small>
+              </button>
+            {/each}
+          </div>
+          <div class="row">
+            {@render text("Color de acento", "Selección, panel activo y acciones principales.")}
+            <div class="swatches">
+              <button class="swatch auto" aria-pressed={!settings.accent} title="El del tema" aria-label="Acento del tema" style:--swatch={theme.accent} onclick={() => (settings.accent = null)}></button>
+              {#each ACCENTS as c (c)}
+                <button class="swatch" aria-pressed={settings.accent === c} aria-label="Acento {c}" style:--swatch={c} onclick={() => (settings.accent = c)}></button>
+              {/each}
+              <input type="color" aria-label="Color de acento personalizado" value={accent} onchange={(e) => (settings.accent = e.currentTarget.value)} />
+            </div>
+          </div>
+          <div class="preview" aria-label="Vista previa">
+            <span class="section-label">Vista previa</span>
+            <span class="sample">Conversación activa</span>
+            <button class="primary" tabindex="-1">Acción principal</button>
+            <input type="checkbox" class="switch" checked tabindex="-1" aria-label="Interruptor de ejemplo" />
+          </div>
+          <h2>Ventana y barra lateral</h2>
+          <label class="row">
+            {@render text("Barra de título", "Integrada ahorra altura y conserva ajustar, maximizar y arrastrar.")}
+            <select bind:value={settings.titleBar}>
+              <option value="integrated">Integrada en Mosaico</option>
+              <option value="system">La de Windows</option>
+            </select>
+          </label>
+          <label class="row">
+            {@render text("Accesos rápidos", "La fila de proveedores favoritos. Se eligen y ordenan en Proveedores.")}
+            <input type="checkbox" class="switch" bind:checked={settings.showQuickAccess} />
+          </label>
+          <div class="row">
+            {@render text("Bienvenida", "Las funciones principales en cuatro puntos.")}
+            <button class="secondary" onclick={() => (ui.dialog = { kind: "welcome" })}>Ver recorrido</button>
+          </div>
           <label class="row">
             {@render text("Barra lateral compacta", "Solo iconos.")}
             <input type="checkbox" class="switch" bind:checked={app.sidebar.compact} />
@@ -188,6 +298,16 @@
             </select>
           </label>
           <p class="note">Para combinar, arrastra una pestaña sobre otra o hasta el borde de un panel; en el centro queda como pestaña interna. Doble clic en un separador iguala los dos lados.</p>
+          <h2>Plantillas de distribución</h2>
+          {#each app.templates as t (t.id)}
+            <div class="row">
+              <span class="thumb"><ShapePreview shape={t.shape} width={44} height={28} /></span>
+              <input type="text" data-capture-keys class="grow" aria-label="Nombre de la plantilla" maxlength="40" value={t.name} onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) t.name = v; else e.currentTarget.value = t.name; }} />
+              <button class="link" onclick={() => (app.templates = app.templates.filter((x) => x.id !== t.id))}>Eliminar</button>
+            </div>
+          {:else}
+            <p class="note">Aún no hay ninguna. Desde un mosaico: «Distribución → Guardar como plantilla».</p>
+          {/each}
 
         {:else if current.id === "providers"}
           <p class="note">La estrella los muestra como acceso rápido; el ojo los oculta de las listas.</p>
@@ -301,30 +421,51 @@
 
 <style>
   .screen { position: fixed; inset: 0; z-index: 10; display: flex; background: var(--bg-surface); animation: fade var(--medium) var(--ease); }
-  nav { display: flex; flex-direction: column; gap: 1px; flex: none; width: 232px; padding: var(--space-2); background: var(--bg-app); border-right: var(--line) solid var(--border); overflow-y: auto; }
+  nav { display: flex; flex-direction: column; gap: 2px; flex: none; width: 248px; padding: var(--space-2); background: var(--bg-app); border-right: var(--line) solid var(--border); overflow-y: auto; }
   nav button { justify-content: flex-start; flex: none; height: var(--row); gap: var(--space-2); color: var(--text-dim); text-align: left; }
-  nav .back { margin-bottom: var(--space-3); color: var(--text); font-weight: var(--weight-medium); }
+  nav .back { margin-bottom: var(--space-2); color: var(--text); font-size: var(--text-l); font-weight: var(--weight-bold); }
+  nav input { flex: none; margin-bottom: var(--space-3); }
   nav .current { background: var(--bg-active); color: var(--text); }
+  nav .current :global(svg) { color: var(--accent-fg); }
+  nav .result { flex-direction: column; align-items: flex-start; gap: 0; height: auto; padding-block: var(--space-1); color: var(--text); }
   .body { flex: 1; min-width: 0; overflow-y: auto; }
-  .page { max-width: 680px; margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-7); animation: appear var(--medium) var(--ease); }
-  h1 { margin-bottom: var(--space-4); font-size: var(--text-xl); font-weight: var(--weight-bold); letter-spacing: -0.01em; }
+  .page { max-width: 700px; margin: 0 auto; padding: var(--space-7) var(--space-5) var(--space-7); animation: appear var(--medium) var(--ease); }
+  h1 { margin-bottom: var(--space-4); font-size: var(--text-2xl); font-weight: var(--weight-bold); letter-spacing: -0.025em; }
   h2 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-m); font-weight: var(--weight-bold); }
-  .row { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) 0; border-bottom: var(--line) solid var(--border); }
+  h2.first { margin-top: 0; }
+  .row { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) 0; border-bottom: var(--line) solid var(--border); }
   .row.compact { min-height: 40px; }
+  .screen :global(.flash) { animation: flash 1.4s var(--ease); }
+  @keyframes flash { 0%, 60% { background: var(--accent-soft); } 100% { background: transparent; } }
   .text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   strong { font-weight: var(--weight-medium); }
   small { font-size: var(--text-s); color: var(--text-dim); }
   select { flex: none; width: 260px; max-width: 50%; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); }
+  .theme { flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; padding: var(--space-2); border-radius: var(--radius-l); box-shadow: inset 0 0 0 var(--line) var(--border); text-align: left; }
+  .theme[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+  .theme svg { width: 100%; margin-bottom: var(--space-2); border-radius: var(--radius); box-shadow: 0 0 0 var(--line) var(--border-strong); }
+  .theme small { white-space: normal; font-size: var(--text-xs); }
+  .swatches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: 60%; }
+  .swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; }
+  .swatch::before { content: ""; width: 16px; height: 16px; border-radius: 5px; background: var(--swatch); }
+  .swatch.auto::before { border-radius: 50%; }
+  .swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
+  .swatches input { width: 34px; height: 26px; }
+  .preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-3); border-radius: var(--radius-l); background: var(--bg-app); pointer-events: none; }
+  .preview .sample { padding: var(--space-1) var(--space-3); border: 1px solid var(--accent-line); border-radius: var(--radius); background: var(--bg-surface); }
+  .thumb { display: grid; flex: none; color: var(--text-faint); }
   .note { margin: var(--space-2) 0; font-size: var(--text-s); color: var(--text-dim); }
   .error { color: var(--danger); }
   .provider.hidden :global(.mark), .provider.hidden .text { opacity: 0.45; }
-  .badge { flex: none; padding: 1px var(--space-2); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent); font-size: var(--text-xs); }
+  .badge { flex: none; padding: 1px var(--space-2); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-fg); font-size: var(--text-xs); }
   .link { flex: none; font-size: var(--text-s); color: var(--text-dim); }
   .icon.on { color: var(--accent); }
   .icon.on :global(svg) { fill: currentColor; }
   .edit { flex-wrap: wrap; }
   .edit input[type="text"] { width: 140px; }
   .edit .grow { flex: 1; min-width: 180px; }
+  .row > .grow { flex: 1; min-width: 0; }
   .glyph { flex: none; width: 18px; text-align: center; }
   .add { margin-top: var(--space-4); }
   .combo { min-width: 170px; font-family: var(--font-mono); font-size: var(--text-s); }
@@ -332,7 +473,7 @@
   .about p { font-size: var(--text-s); color: var(--text-dim); }
   @media (max-width: 820px) {
     nav { width: 52px; }
-    nav span, nav .back { font-size: 0; }
+    nav span, nav input, nav .result, nav p { display: none; }
     nav button { justify-content: center; }
     .page { padding-inline: var(--space-4); }
     .provider { flex-wrap: wrap; }

@@ -2,8 +2,8 @@
 import * as model from "../core/model";
 import { normalizeUrl, orderedProviders, providerOf } from "../core/providers";
 import { ACTIONS, type ActionId } from "../core/shortcuts";
-import { canSplit, computeLayout, fits, PANE_HEADER, type Rect, type Side } from "../core/layout";
-import type { AppState, MainTab } from "../core/types";
+import { canSplit, computeLayout, fits, PANE_BORDER, PANE_HEADER, type Rect, type Side } from "../core/layout";
+import type { AppState, MainTab, Shape } from "../core/types";
 import * as bridge from "../platform/bridge";
 
 export interface TabRuntime {
@@ -22,7 +22,13 @@ export type Dialog =
   | { kind: "confirm"; title: string; message: string; confirm: string; run: () => void }
   | { kind: "workspace"; id: string | null }
   | { kind: "removeWorkspace"; id: string }
+  | { kind: "layouts" }
+  | { kind: "template"; mainId: string }
+  | { kind: "welcome" }
   | null;
+
+/** Lo que se puede soltar en un destino: algo abierto o un proveedor (crea la conversación). */
+export type DropSource = model.Source | { kind: "provider"; id: string };
 
 export const app: AppState = $state(model.createState());
 export const runtime: Record<string, TabRuntime> = $state({});
@@ -51,6 +57,14 @@ export const ui = $state({
   viewEpoch: 0,
   processes: [] as bridge.ProcessInfo[],
   remote: null as bridge.RemoteState | null,
+  /** Pantalla de inicio sobre la superficie, sin cerrar nada. */
+  home: false,
+  /** El buscador abre su resultado en este panel. */
+  searchTarget: null as string | null,
+  /** Selector de espacios desplegado. */
+  spacesOpen: false,
+  /** Ventana estrecha: la barra lateral pasa a compacta sin guardar el cambio. */
+  narrow: false,
   /** Pestañas que esperan la sesión del PC antes de cargar su página. */
   waitingRemote: {} as Record<string, boolean>,
 });
@@ -82,13 +96,30 @@ export function toast(text: string, action?: { label: string; run: () => void })
 // ---------- Superposiciones ----------
 
 let coverRequest = 0;
+let prefetched: Promise<{ id: string; image: string }[]> | null = null;
+
+/** Captura por adelantado al pulsar sobre algo arrastrable: al empezar ya está lista. */
+export function prefetchShots() {
+  if (!ui.covered) prefetched = bridge.viewsSnapshot().catch(() => []);
+}
+
+export const dropPrefetch = () => (prefetched = null);
 
 /** Sustituye las páginas por su captura para que la interfaz pueda dibujarse encima. */
 export async function cover() {
   // Ya cubierto: las páginas están ocultas y una captura nueva saldría vacía.
   if (ui.covered) return;
   const request = ++coverRequest;
-  const shots = await bridge.viewsSnapshot().catch(() => []);
+  const shots = await (prefetched ?? bridge.viewsSnapshot().catch(() => []));
+  prefetched = null;
+  // Decodificadas antes de ocultar las páginas: sin fotograma en blanco.
+  await Promise.all(
+    shots.map((s) => {
+      const image = new Image();
+      image.src = s.image;
+      return image.decode().catch(() => {});
+    }),
+  );
   if (request !== coverRequest || !overlayOpen()) return;
   ui.shots = Object.fromEntries(shots.map((s) => [s.id, s.image]));
   ui.covered = true;
@@ -98,7 +129,8 @@ export function uncover() {
   coverRequest += 1;
   if (!ui.covered) return;
   ui.covered = false;
-  ui.shots = {};
+  // Las imágenes se quedan un instante detrás de las páginas mientras vuelven.
+  setTimeout(() => !ui.covered && (ui.shots = {}), 300);
   focusActiveView();
 }
 
@@ -108,6 +140,8 @@ export function openOverlay(name: "search" | "settings", section?: string) {
   if (section) ui.settingsSection = section;
   if (name === "settings" && ui.overlay !== "settings") settingsBefore = JSON.stringify([app.settings, app.customProviders]);
   ui.overlay = name;
+  ui.spacesOpen = false;
+  if (name !== "search") ui.searchTarget = null;
   bridge.shellFocus().catch(report);
 }
 
@@ -115,11 +149,33 @@ export function closeOverlay() {
   const changed = ui.overlay === "settings" && settingsBefore !== JSON.stringify([app.settings, app.customProviders]);
   ui.overlay = null;
   ui.dialog = null;
+  ui.searchTarget = null;
   if (changed) toast("Configuración guardada");
   focusActiveView();
 }
 
 const report = (error: unknown) => toast(String(error));
+
+/** Abrir el buscador para rellenar un panel concreto. */
+export function searchInto(paneId: string) {
+  model.focusPane(app, paneId);
+  ui.searchTarget = paneId;
+  openOverlay("search");
+}
+
+export function toggleHome() {
+  ui.home = !ui.home;
+  ui.overlay = null;
+  if (!ui.home) focusActiveView();
+}
+
+/** Cierra lo que tapa la superficie antes de mostrar un resultado. */
+function reveal() {
+  ui.overlay = null;
+  ui.home = false;
+  ui.searchTarget = null;
+  ui.spacesOpen = false;
+}
 
 // ---------- Disposición ----------
 
@@ -136,14 +192,19 @@ export function visibleLayout() {
 }
 
 export function contentRect(pane: Rect): Rect {
-  const header = ui.focusMode ? 0 : PANE_HEADER;
-  return { x: pane.x, y: pane.y + header, width: pane.width, height: Math.max(0, pane.height - header) };
+  const header = ui.focusMode ? PANE_BORDER : PANE_HEADER;
+  return {
+    x: pane.x + PANE_BORDER,
+    y: pane.y + header,
+    width: Math.max(0, pane.width - PANE_BORDER * 2),
+    height: Math.max(0, pane.height - header - PANE_BORDER),
+  };
 }
 
 export function visibleViews(): bridge.ViewSpec[] {
   ui.viewEpoch; // dependencia reactiva
   const main = visibleMain();
-  if (!ui.ready || ui.covered || !main || ui.area.width <= 0) return [];
+  if (!ui.ready || ui.covered || ui.home || !main || ui.area.width <= 0) return [];
   const panes = model.panesOf(main.root);
   const k = ui.dpr;
   return visibleLayout().panes.flatMap((box) => {
@@ -188,8 +249,10 @@ export function activeTabId(): string | null {
 
 /** Sin `paneId` crea una pestaña principal; con él, una pestaña interna de ese panel. */
 export function newTab(providerId = app.settings.defaultProvider, paneId?: string, url?: string) {
-  ui.overlay = null;
+  reveal();
   const c = model.addConversation(app, { providerId, paneId, url });
+  // El destino elegido queda activo, se llegue por clic, teclado o menú.
+  if (c && paneId) model.focusPane(app, paneId);
   if (c && !url && providerId === "claude-code") connectRemote(c.id);
   focusActiveView();
 }
@@ -219,18 +282,34 @@ export function addToMosaic(mainId: string, providerId: string) {
 }
 
 /** Lateral por el que combinar con otra pestaña: a la derecha y, si no cabe, debajo. */
-export function combineSide(source: model.Source, mainId: string): "right" | "bottom" {
+export function combineSide(source: DropSource, mainId: string): "right" | "bottom" {
   const right = simulate(source, { kind: "edge", mainId, side: "right" });
   if (!right?.tooSmall) return "right";
   return simulate(source, { kind: "edge", mainId, side: "bottom" })?.tooSmall === false ? "bottom" : "right";
 }
 
-export const combine = (source: model.Source, mainId: string) =>
+export const combine = (source: DropSource, mainId: string) =>
   move(source, { kind: "edge", mainId, side: combineSide(source, mainId) });
 
-export function newMosaic() {
-  ui.overlay = null;
-  model.newMosaic(app);
+/** Sin forma: la creación rápida de dos columnas. */
+export function newMosaic(shape?: Shape) {
+  if (shape !== undefined && ui.area.width > 0 && !fits(model.treeFrom(shape), ui.area)) {
+    return toast("Esa distribución no cabe: agranda la ventana u oculta la barra lateral.");
+  }
+  reveal();
+  if (shape === undefined) model.newMosaic(app);
+  else model.newFromShape(app, shape);
+  focusActiveView();
+}
+
+export function applyShape(mainId: string, shape: Shape) {
+  const probe = $state.snapshot(app) as AppState;
+  if (!model.applyShape(probe, mainId, shape)) return;
+  if (ui.area.width > 0 && !fits(model.locateMain(probe, mainId)!.main.root, ui.area)) {
+    return toast("Esa distribución no cabe: agranda la ventana u oculta la barra lateral.");
+  }
+  reveal();
+  model.applyShape(app, mainId, shape);
   focusActiveView();
 }
 
@@ -279,13 +358,13 @@ export function setRemote(enabled: boolean, folder = app.settings.remoteFolder) 
 }
 
 export function activate(id: string) {
-  ui.overlay = null;
+  reveal();
   model.activate(app, id);
   focusActiveView();
 }
 
 export function activateMain(id: string) {
-  ui.overlay = null;
+  reveal();
   model.activateMain(app, id);
   focusActiveView();
 }
@@ -349,7 +428,7 @@ export function copyLink(tabId: string) {
 
 export function switchWorkspace(id: string) {
   app.activeWorkspace = id;
-  ui.overlay = null;
+  reveal();
   focusActiveView();
 }
 
@@ -375,6 +454,7 @@ export function toggleFavorite(id: string) {
 }
 
 export function reopen(index = 0) {
+  reveal();
   if (!model.reopen(app, index)) toast("No hay nada que recuperar.");
   focusActiveView();
 }
@@ -429,12 +509,15 @@ function destinationMain(state: AppState, destination: model.Destination): MainT
   return model.locatePane(state, destination.paneId)?.main ?? null;
 }
 
+const apply = (state: AppState, source: DropSource, destination: model.Destination) =>
+  source.kind === "provider" ? !!model.createAt(state, source.id, destination) : model.move(state, source, destination);
+
 /** Aplica el movimiento a una copia: sirve de previsualización y de comprobación previa. */
-export function simulate(source: model.Source, destination: model.Destination) {
+export function simulate(source: DropSource, destination: model.Destination) {
   const copy = $state.snapshot(app) as AppState;
-  if (!model.move(copy, source, destination)) return null;
-  const main = destinationMain(copy, destination);
   const before = destinationMain($state.snapshot(app) as AppState, destination);
+  if (!apply(copy, source, destination)) return null;
+  const main = destinationMain(copy, destination);
   // No se admite dejar paneles por debajo del tamaño usable (salvo que ya lo estuvieran).
   const tooSmall = !!main && ui.area.width > 0 && !fits(main.root, ui.area) && (!before || fits(before.root, ui.area));
   return { state: copy, main, tooSmall };
@@ -449,26 +532,40 @@ function leadOf(source: model.Source): string | null {
   return (main ? model.activePane(main).active : null) ?? model.conversationsOf(node)[0] ?? null;
 }
 
+const NO_ROOM = "No caben tantos paneles aquí: agranda la ventana u oculta la barra lateral.";
+
 /** `reveal`: mostrar el resultado. Reordenar o enviar a otro espacio no cambia lo que se ve. */
-export function move(source: model.Source, destination: model.Destination, reveal = true) {
+export function move(source: DropSource, destination: model.Destination, show = true) {
   const plan = simulate(source, destination);
   if (!plan) return false;
   if (plan.tooSmall) {
-    toast("No caben tantos paneles aquí: agranda la ventana u oculta la barra lateral.");
+    toast(NO_ROOM);
     return false;
+  }
+  if (source.kind === "provider") {
+    // La conversación nace directamente en el destino.
+    const c = model.createAt(app, source.id, destination);
+    if (!c) return false;
+    if (source.id === "claude-code") connectRemote(c.id);
+    if (show) activate(c.id);
+    else focusActiveView();
+    return true;
   }
   const lead = leadOf(source);
   model.move(app, source, destination);
-  if (reveal && lead) model.activate(app, lead);
+  if (show && lead) {
+    ui.home = false;
+    model.activate(app, lead);
+  }
   focusActiveView();
   return true;
 }
 
 /** Envía una conversación, panel o mosaico a otro espacio sin cerrarlo ni cambiar de vista. */
-export function sendToWorkspace(source: model.Source, workspaceId: string) {
+export function sendToWorkspace(source: DropSource, workspaceId: string) {
   const target = app.workspaces.find((w) => w.id === workspaceId);
   if (target && move(source, { kind: "list", workspaceId }, false)) {
-    toast(`Movido a «${target.name}»`, { label: "Ir", run: () => switchWorkspace(workspaceId) });
+    toast(source.kind === "provider" ? `Abierta en «${target.name}»` : `Movido a «${target.name}»`, { label: "Ir", run: () => switchWorkspace(workspaceId) });
   }
 }
 
@@ -534,7 +631,7 @@ export function resetConfiguration() {
     run: () => {
       Object.keys(app.conversations).forEach(discardView);
       Object.assign(app, model.createState());
-      ui.overlay = null;
+      reveal();
     },
   };
 }
@@ -570,6 +667,8 @@ export function runAction(action: ActionId) {
     return ui.overlay === action ? closeOverlay() : openOverlay(action);
   }
   if (ui.overlay) closeOverlay();
+  // Cualquier acción sobre la superficie sale de la pantalla de inicio.
+  if (action !== "toggleSidebar") ui.home = false;
   const main = model.activeMain(model.activeWorkspace(app));
   const pane = main ? model.activePane(main) : null;
   const position = /^tab([1-9])$/.exec(action);
@@ -742,4 +841,16 @@ export function saveNow(): Promise<void> {
 export function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 400);
+}
+
+/** Reordena los accesos rápidos cambiando el orden de proveedores. */
+export function placeProvider(id: string, overId: string, after: boolean) {
+  if (id === overId) return;
+  const ids = allProvidersOrdered().map((p) => p.id).filter((p) => p !== id);
+  ids.splice(ids.indexOf(overId) + (after ? 1 : 0), 0, id);
+  app.settings.providerOrder = ids;
+}
+
+export function rememberAction(key: string) {
+  app.settings.recentActions = [key, ...app.settings.recentActions.filter((k) => k !== key)].slice(0, 4);
 }

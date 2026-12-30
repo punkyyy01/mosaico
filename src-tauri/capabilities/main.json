@@ -29,6 +29,14 @@
     "allow-copy-text",
     "allow-remote-start",
     "allow-remote-stop",
-    "allow-remote-status"
+    "allow-remote-status",
+    "allow-window-chrome",
+    "allow-window-maximize-area",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
   ]
 }

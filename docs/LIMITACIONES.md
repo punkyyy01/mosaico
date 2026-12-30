@@ -1,4 +1,4 @@
-# Limitaciones conocidas (0.3.0-alpha.3)
+# Limitaciones conocidas (0.4.0-alpha.1)
 
 ## Proveedores y navegador integrado
 
@@ -18,12 +18,15 @@
 - Las vistas web son ventanas nativas: bajo diálogos, configuración, buscador y arrastres se
   muestra una **imagen fija** de cada página. Tarda unas décimas en abrir; si la captura no llega a
   tiempo, se ve el fondo con el título. Un vídeo o una respuesta en curso no se mueven mientras tanto.
-- Los menús contextuales usan el estilo de Windows. La barra de título es la de Windows, teñida.
-- Solo hay tema oscuro.
-- Los favoritos de la barra lateral son proveedores; para tener a mano una conversación, fíjala.
-- Los proveedores se ordenan con flechas en Configuración, no arrastrando.
+- Los menús contextuales usan el estilo de Windows.
+- Los temas cambian la interfaz de Mosaico; cada página de proveedor decide el suyo. Puede que siga
+  el esquema claro/oscuro de la ventana al recargar (sin verificar con sesión iniciada).
+- El menú de distribuciones de Windows 11 sobre el botón de maximizar integrado: la prueba confirma
+  que Windows reconoce el botón y que maximiza, pero el desplegable no se ha comprobado a la vista.
+  Si no aparece, Win+Z funciona, o elige la barra de título de Windows en Apariencia.
+- Los favoritos son proveedores; para tener a mano una conversación, fíjala.
 - En paneles estrechos la cabecera retira controles; siguen en el menú «···».
-- En ventanas de menos de unos 900 px conviene usar la barra compacta (no se activa sola).
+- Por debajo de 860 px de ancho la barra lateral pasa sola a compacta.
 
 ## Mosaicos
 
@@ -55,5 +58,5 @@
   la aplicación no añade telemetría ni desactiva esas protecciones.
 - Si la interfaz propia se bloqueara, cerrar la ventana dos veces fuerza la salida.
 - La compilación usa el toolchain portátil del proyecto de investigación anterior.
-- `svelte-check`: 0 errores y 26 avisos por sintaxis de Svelte marcada como obsoleta
+- `svelte-check`: 0 errores y 47 avisos por sintaxis de Svelte marcada como obsoleta
   (`class:`, `use:`, `{@const}`). Pendiente de migrar.

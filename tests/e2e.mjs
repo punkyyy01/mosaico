@@ -6,8 +6,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, PORT, sleep, targets } from "./e2e-cdp.mjs";
+import { createRequire } from "node:module";
 
-const EXE = resolve(import.meta.dirname, "../release/Mosaico-0.3.0-alpha.7/mosaico.exe");
+const { version } = createRequire(import.meta.url)("../package.json");
+
+const EXE = resolve(import.meta.dirname, `../release/Mosaico-${version}/mosaico.exe`);
 const root = mkdtempSync(join(tmpdir(), "mosaico-e2e-"));
 const data = join(root, "data");
 const downloads = join(root, "descargas");
@@ -142,12 +145,14 @@ try {
   check("título automático de la pestaña", await until(async () => (await tabTitles()).includes("Prueba Mosaico")));
   check("icono del sitio como data URL", await until(() => s(`document.querySelector('.tab img')?.src.startsWith('data:image/png')`)));
   const windows = nativeWindows();
-  check("la página queda por encima de la interfaz", windows[0]?.cls === "Static" && windows[0]?.visible, windows.map((w) => w.cls).join(" > "));
+  // MosaicoSnap es la zona invisible del botón maximizar; lo siguiente debe ser la página.
+  const views = windows.filter((w) => w.cls !== "MosaicoSnap");
+  check("la página queda por encima de la interfaz", views[0]?.cls === "Static" && views[0]?.visible, windows.map((w) => w.cls).join(" > "));
 
   check("cerrar el menú anterior está permitido (abrir un segundo menú)", await s(`window.__TAURI_INTERNALS__.invoke('plugin:resources|close',{rid:999999}).then(()=>true,(e)=>!String(e).includes('ACL'))`));
   check("la página externa no tiene IPC de Tauri", await web.evaluate(`typeof window.__TAURI_INTERNALS__==='undefined' && typeof window.__TAURI__==='undefined'`));
   check("la interfaz no puede invocar comandos fuera de la lista",
-    await s(`window.__TAURI_INTERNALS__.invoke('plugin:window|close',{label:'main'}).then(()=>false,()=>true)`));
+    await s(`window.__TAURI_INTERNALS__.invoke('plugin:window|destroy',{label:'main'}).then(()=>false,()=>true)`));
   check("navegar a file: se rechaza", await s(`window.__TAURI_INTERNALS__.invoke('view_navigate',{id:'t1',url:'file:///C:/Windows/win.ini'}).then(()=>false,()=>true)`));
 
   await web.evaluate(`document.cookie='sesion=abc; max-age=3600'; localStorage.setItem('clave','valor');
@@ -193,10 +198,14 @@ try {
   await s(`document.querySelector('section header form input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check("Escape vuelve a la cabecera normal", await until(() => s(`!document.querySelector('section header form')`)));
 
+  // El foco que Escape devuelve a la página avisa de vuelta con retraso: se espera a ese aviso
+  // antes de dividir, o llegaría después y marcaría el panel anterior como activo.
+  await sleep(500);
   await key("D", "KeyD", { ctrlKey: true, shiftKey: true });
   check("división en dos paneles", await until(async () => (await sections()) === 2));
-  check("el panel nuevo muestra la pantalla de inicio", await until(() => s(`!!document.querySelector('.home h1')`)));
-  await click(".home button.provider", "Local");
+  check("el panel nuevo muestra la pantalla de inicio", await until(() => s(`!!document.querySelector('.workbench section .empty')`)));
+  await click(".empty button.provider", "Local");
+  await sleep(500);
   check("segunda sesión independiente en otro panel", await until(async () => (await targets()).filter((t) => t.url === base).length >= 2));
   check("dos páginas visibles a la vez", await until(() => nativeWindows().filter((w) => w.cls === "Static" && w.visible).length === 2));
 
@@ -212,7 +221,7 @@ try {
   await sleep(800);
   const moved = await s(`document.querySelector('aside [data-drop-conv]').dataset.tab`);
   const source = await rect(`[data-tab="${moved}"]`);
-  const empty = await rect(".workbench section:has(.home) .content");
+  const empty = await rect(".workbench section:has(.empty) .content");
   await mouseDrag({ x: source.x + 40, y: source.y + 14 }, { x: empty.x + empty.w / 2, y: empty.y + empty.h / 2 });
   check("mover una pestaña a otro panel arrastrando", await until(() => {
     const find = (n) => (n.type === "pane" ? [n] : [...find(n.a), ...find(n.b)]);
@@ -329,8 +338,11 @@ try {
   await mouse("mouseMoved", { x: origin.x + 40, y: origin.y + 14 }, 0);
   await mouse("mousePressed", { x: origin.x + 40, y: origin.y + 14 }, 1);
   await mouse("mouseMoved", { x: origin.x + 60, y: origin.y + 40 }, 1);
-  await until(() => s(`!!document.querySelector('[data-drop-workspace]:not(.current)')`));
-  const uni = await rect("[data-drop-workspace]:not(.current)");
+  // La lista de espacios se despliega al detenerse sobre el selector.
+  const switcher = await rect("[data-drop-switcher]");
+  await mouse("mouseMoved", { x: switcher.x + 30, y: switcher.y + switcher.h / 2 }, 1);
+  await until(() => s(`!!document.querySelector('[data-drop-workspace]:not(.active)')`));
+  const uni = await rect("[data-drop-workspace]:not(.active)");
   const over = { x: uni.x + 40, y: uni.y + uni.h / 2 };
   await mouse("mouseMoved", over, 1);
   await mouse("mouseReleased", over, 0);
@@ -343,8 +355,10 @@ try {
     const r = await shell.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(process.env.MOSAICO_SHOTS, `${name}.png`), Buffer.from(r.data, "base64"));
   };
-  check("selector permanente con todos los espacios", await s(`document.querySelectorAll('aside [data-drop-workspace]').length===${state().workspaces.length}`));
+  await s(`document.querySelector('[data-drop-switcher]').click()`);
+  check("el selector lista todos los espacios", await until(() => s(`document.querySelectorAll('aside [data-drop-workspace]').length===${state().workspaces.length}`)));
   await shot("espacios");
+  await s(`document.querySelector('[data-drop-switcher]').click()`);
   await settings("Espacios de trabajo");
   await s(`[...document.querySelectorAll('button.link')].filter(b=>b.textContent==='Eliminar').at(-1).click()`);
   check("eliminar un espacio con contenido ofrece trasladarlo", await until(() => s(`!!document.querySelector('.box select') && document.querySelector('.box').textContent.includes('Mover y eliminar')`)));
@@ -374,7 +388,7 @@ try {
   await escape();
 
   await click('aside button[aria-label="Contraer barra lateral"]');
-  check("barra lateral compacta", await until(async () => (await rect("aside")).w < 60));
+  check("barra lateral compacta", await until(async () => (await rect("aside")).w < 80));
   await click('aside button[aria-label="Contraer barra lateral"]');
   check("barra lateral ampliada", await until(async () => (await rect("aside")).w > 200));
   await key("F", "KeyF", { ctrlKey: true, shiftKey: true });
