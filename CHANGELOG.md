@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.4.0-alpha.1 — sin publicar
+## 0.4.0-alpha.1 — 2026-12-30
 
 Rediseño completo de la interfaz. Los datos y sesiones se conservan; antes del primer guardado se
 copia el estado anterior (`state.rev{N}.json`).

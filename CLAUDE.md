@@ -8,8 +8,8 @@ WebView2, solo Windows 11 x64. Versión 0.4.0-alpha.1. Responder en español.
 2. Rediseño de la interfaz (0.2.0-alpha.2) — **entregado** (29-12-2026); sistema en `docs/DISENO.md`.
 3. Mosaicos y pestañas principales (0.3.0-alpha.3) — entregado (29-12-2026), sin publicar.
    Estabilización con uso real — siguiente. Ver `docs/PRUEBAS_MANUALES.md`.
-4. Rediseño completo de UI/UX (0.4.0-alpha.1) — implementado y probado (30-12-2026), en main
-   sin release; pendiente de revisión del autor.
+4. Rediseño completo de UI/UX (0.4.0-alpha.1) — implementado y probado (30-12-2026), publicado
+   como release; pendiente de feedback de uso.
 5. Instalador y publicación en GitHub — entregados. Falta nombre definitivo, identidad y firma.
 
 ## Reglas del proyecto
