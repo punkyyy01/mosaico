@@ -14,9 +14,10 @@ use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CreateCoreWebView2ControllerCompletedHandler, ExecuteScriptCompletedHandler,
     TrySuspendCompletedHandler,
 };
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, SetWindowPos, ShowWindow, HWND_TOP, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+    CreateWindowExW, DestroyWindow, SetWindowPos, ShowWindow, HWND_TOP, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WM_SETFOCUS,
     WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 use windows_core::{w, Interface, BOOL, HSTRING};
@@ -78,6 +79,8 @@ struct Manager {
     shortcuts: HashSet<String>,
     prefs: Prefs,
     window_hidden: bool,
+    /// Vista que debe tener el teclado; `None` si es de la interfaz propia.
+    keyboard: Option<String>,
 }
 
 thread_local! {
@@ -118,8 +121,46 @@ pub fn init(app: AppHandle, hwnd: HWND, env: ICoreWebView2Environment, shell: IC
             shortcuts: HashSet::new(),
             prefs: Prefs::default(),
             window_hidden: false,
+            keyboard: None,
         })
     });
+    unsafe {
+        // Instalada después de la de wry: se ejecuta antes y puede corregir lo que ella haga.
+        let _ = SetWindowSubclass(hwnd, Some(window_proc), 1, 0);
+    }
+}
+
+/// Al reactivar la ventana (Alt+Tab, restaurar) wry lleva el foco a la interfaz. Las teclas
+/// acabarían en el último botón pulsado, así que se devuelve a la conversación que lo tenía.
+unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
+    let target = (msg == WM_SETFOCUS).then(keyboard_owner).flatten();
+    let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    if let Some(id) = target {
+        give_keyboard(&id);
+    }
+    result
+}
+
+fn keyboard_owner() -> Option<String> {
+    with(|m| m.keyboard.clone()).flatten()
+}
+
+/// Solo si la vista existe y está a la vista: a una oculta no se le puede dar el foco.
+fn give_keyboard(id: &str) {
+    let controller = with(|m| {
+        let hidden = m.window_hidden;
+        m.views.get(id).filter(|v| v.visible && !hidden).and_then(|v| v.controller.clone())
+    })
+    .flatten();
+    if let Some(controller) = controller {
+        unsafe {
+            let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        }
+    }
+}
+
+pub fn keyboard_taken(id: &str) {
+    with(|m| m.keyboard = Some(id.to_string()));
 }
 
 fn controller(id: &str) -> Option<ICoreWebView2Controller> {
@@ -220,6 +261,10 @@ fn apply(id: &str) {
             }
             if visible {
                 emit(id, "suspended", false.into());
+                // El foco pudo pedirse antes de que la vista existiera o se mostrara.
+                if keyboard_owner().as_deref() == Some(id) {
+                    give_keyboard(id);
+                }
             }
         }
     }
@@ -373,6 +418,11 @@ pub fn navigate(id: &str, url: &str) -> Result<(), String> {
 }
 
 pub fn action(id: &str, action: &str) -> Result<(), String> {
+    if action == "focus" {
+        keyboard_taken(id);
+        give_keyboard(id);
+        return Ok(());
+    }
     let (Some(controller), Some(wv)) = (controller(id), webview(id)) else {
         return Ok(());
     };
@@ -382,7 +432,6 @@ pub fn action(id: &str, action: &str) -> Result<(), String> {
             "forward" => wv.GoForward(),
             "reload" => wv.Reload(),
             "stop" => wv.Stop(),
-            "focus" => controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC),
             "zoomIn" | "zoomOut" | "zoomReset" => {
                 let mut zoom = 1.0;
                 let _ = controller.ZoomFactor(&mut zoom);
@@ -532,7 +581,10 @@ pub fn set_window_hidden(hidden: bool) {
 }
 
 pub fn focus_shell() {
-    if let Some(shell) = with(|m| m.shell.clone()) {
+    if let Some(shell) = with(|m| {
+        m.keyboard = None;
+        m.shell.clone()
+    }) {
         unsafe {
             let _ = shell.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }

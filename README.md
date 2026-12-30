@@ -1,4 +1,4 @@
-# Mosaico (nombre provisional) — 0.4.0-alpha.1
+# Mosaico (nombre provisional) — 0.4.0-alpha.2
 
 Espacio de trabajo de escritorio para usar varios servicios de IA a la vez (ChatGPT, Codex,
 Claude, Claude Code, Gemini, Perplexity y cualquier URL que añadas), en pestañas y paneles,
@@ -6,9 +6,9 @@ con las interfaces web oficiales y tus propias cuentas. Windows 11 x64.
 
 ## Instalar
 
-La última versión publicada es la 0.4.0-alpha.1.
+La última versión publicada es la 0.4.0-alpha.2.
 
-1. Descarga **[Mosaico-Setup-0.4.0-alpha.1.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.4.0-alpha.1/Mosaico-Setup-0.4.0-alpha.1.exe)**.
+1. Descarga **[Mosaico-Setup-0.4.0-alpha.2.exe](https://github.com/punkyyy01/mosaico/releases/download/v0.4.0-alpha.2/Mosaico-Setup-0.4.0-alpha.2.exe)**.
 2. Ábrelo y sigue el asistente. Se instala solo para tu usuario, sin permisos de administrador.
 3. Abre **Mosaico** desde el menú Inicio.
 
@@ -88,6 +88,7 @@ indicado con `-Toolchain`).
 npm test
 node tests\e2e.mjs
 node tests\e2e-mosaic.mjs
+node tests\e2e-focus.mjs
 node tests\measure.mjs
 node tests\visual.mjs <carpeta>
 ```

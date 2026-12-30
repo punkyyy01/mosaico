@@ -1,7 +1,7 @@
 # Mosaico (nombre provisional)
 
 Gestor de escritorio de servicios de IA web en pestañas y paneles. Tauri 2 + Rust + Svelte 5 +
-WebView2, solo Windows 11 x64. Versión 0.4.0-alpha.1. Responder en español.
+WebView2, solo Windows 11 x64. Versión 0.4.0-alpha.2. Responder en español.
 
 ## Estado y fases
 1. Base funcional — entregada (29-12-2026).
@@ -34,6 +34,8 @@ WebView2, solo Windows 11 x64. Versión 0.4.0-alpha.1. Responder en español.
 - Atajos: `core/shortcuts.ts` y `src-tauri/src/keys.rs` deben nombrar las teclas igual.
 - Las pruebas de arrastre con conversaciones nuevas comparan ids reales: el alias por dirección
   las llama a todas `c0`.
+- wry lleva el foco a la interfaz en `WM_SETFOCUS`; `browser/mod.rs` lo devuelve a la vista que lo
+  tenía (`keyboard`). Lo cubre `node tests\e2e-focus.mjs` (necesita primer plano).
 - WebView2 no emite cambio de zoom cuando se asigna por código.
 - `CapturePreview` tarda 1,5 s en páginas reales: la imagen de fondo usa `Page.captureScreenshot`
   con `fromSurface: false` (200 ms). Con las vistas ya ocultas la captura sale vacía.

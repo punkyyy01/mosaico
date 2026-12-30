@@ -1,10 +1,12 @@
 # Utilidad de la prueba de extremo a extremo: inspecciona y mueve SOLO la ventana del proceso indicado.
-param([int]$Id, [ValidateSet('list','minimize','restore','visible','move','rect','f6','menu','size')][string]$Action = 'list', [int]$N = 2, [int]$W = 1400, [int]$Ht = 900)
+param([int]$Id, [ValidateSet('list','minimize','restore','visible','move','rect','f6','menu','size','away','foreground')][string]$Action = 'list', [int]$N = 2, [int]$W = 1400, [int]$Ht = 900)
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class C {
  delegate bool EnumProc(IntPtr h, IntPtr l);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -57,7 +59,18 @@ public static class C {
 "@
 [void][C]::SetProcessDPIAware()
 $h = [C]::Find($Id)
+# Ventana propia de este script, para quitar y devolver la activacion como al alternar de aplicacion.
+function Switch-Away {
+  Add-Type -AssemblyName System.Windows.Forms
+  $f = New-Object System.Windows.Forms.Form; $f.Text = 'otra'; $f.TopMost = $true; $f.Show(); $f.Activate()
+  [void][C]::SetForegroundWindow($f.Handle)
+  for ($i = 0; $i -lt 15; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 40 }
+  [void][C]::SetForegroundWindow($h)
+  Start-Sleep -Milliseconds 200; $f.Close()
+}
 switch ($Action) {
+  'away'     { Switch-Away }
+  'foreground' { [C]::GetForegroundWindow() -eq $h }
   'list'     { [C]::Children($h) }
   'minimize' { [void][C]::ShowWindow($h, 6) }
   'restore'  { [void][C]::ShowWindow($h, 9) }

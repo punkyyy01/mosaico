@@ -148,6 +148,7 @@ pub fn attach(id: &str, controller: &ICoreWebView2Controller) -> windows_core::R
     unsafe {
         controller.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                super::keyboard_taken(&vid);
                 emit(&vid, "focus", true.into());
                 Ok(())
             })),

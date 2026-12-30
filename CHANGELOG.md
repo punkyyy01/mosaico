@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.0-alpha.2 — 2026-12-30
+
+- Corregido: al volver a la ventana (Alt+Tab o restaurar) el cursor se perdía del cuadro de texto, y
+  Intro volvía a pulsar el último botón, cambiando de chat.
+- Corregido: al abrir una pestaña aún sin cargar, el teclado no llegaba a la página.
+- Los botones pulsados con el ratón ya no se quedan seleccionados.
+
 ## 0.4.0-alpha.1 — 2026-12-30
 
 Rediseño completo de la interfaz. Los datos y sesiones se conservan; antes del primer guardado se

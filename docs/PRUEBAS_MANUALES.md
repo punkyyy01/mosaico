@@ -3,6 +3,7 @@
 Nada de esta lista está verificado: necesita tus cuentas, tu hardware o ratón y teclado reales.
 
 ## Nuevo en 0.4
+- [ ] Escribir en un chat real, Alt+Tab a otra aplicación y volver: el cursor sigue y se puede pegar.
 - [ ] Al abrir 0.4 siguen tus pestañas, espacios, sesiones y preferencias.
 - [ ] Arrastrar con tu ratón un acceso rápido a una pestaña, un grupo, un panel, un mosaico y otro espacio.
 - [ ] Barra de título integrada: arrastrar, doble clic, Aero Snap, bordes de redimensionado y el
